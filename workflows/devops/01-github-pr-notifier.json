@@ -1,0 +1,99 @@
+{
+  "name": "GitHub PR Notifier",
+  "nodes": [
+    {
+      "parameters": {
+        "events": ["pull_request"],
+        "owner": "your-org",
+        "repository": "your-repo"
+      },
+      "id": "e1b2c3d4-5001-4000-8000-000000000001",
+      "name": "GitHub Trigger",
+      "type": "n8n-nodes-base.githubTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.action }}",
+              "operation": "in",
+              "value2": "opened,reopened,ready_for_review"
+            }
+          ]
+        }
+      },
+      "id": "e1b2c3d4-5001-4000-8000-000000000002",
+      "name": "Filter PR Actions",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const pr = $input.first().json.pull_request;\nreturn [{\n  json: {\n    title: pr.title,\n    number: pr.number,\n    author: pr.user.login,\n    url: pr.html_url,\n    branch: pr.head.ref,\n    baseBranch: pr.base.ref,\n    additions: pr.additions,\n    deletions: pr.deletions,\n    changedFiles: pr.changed_files,\n    labels: (pr.labels || []).map(l => l.name).join(', ') || 'none',\n    action: $input.first().json.action\n  }\n}];"
+      },
+      "id": "e1b2c3d4-5001-4000-8000-000000000003",
+      "name": "Extract PR Info",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#pull-requests",
+        "text": ":git-pull-request: *New PR {{ $json.action }}*\n\n*<{{ $json.url }}|#{{ $json.number }} - {{ $json.title }}>*\n*Author:* {{ $json.author }}\n*Branch:* `{{ $json.branch }}` -> `{{ $json.baseBranch }}`\n*Changes:* +{{ $json.additions }} / -{{ $json.deletions }} across {{ $json.changedFiles }} files\n*Labels:* {{ $json.labels }}",
+        "otherOptions": {}
+      },
+      "id": "e1b2c3d4-5001-4000-8000-000000000004",
+      "name": "Slack Notify Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    }
+  ],
+  "connections": {
+    "GitHub Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter PR Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter PR Actions": {
+      "main": [
+        [
+          {
+            "node": "Extract PR Info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Extract PR Info": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "e1b2c3d4-5001-4000-8000-100000000001"
+  }
+}

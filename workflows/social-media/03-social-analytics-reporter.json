@@ -1,0 +1,140 @@
+{
+  "name": "Weekly Social Analytics Reporter",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "h1b2c3d4-8003-4000-8000-000000000001",
+      "name": "Monday 9am Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.twitter.com/2/users/YOUR_USER_ID/tweets",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "start_time",
+              "value": "={{ new Date(Date.now() - 7*86400000).toISOString() }}"
+            },
+            {
+              "name": "tweet.fields",
+              "value": "public_metrics,created_at"
+            },
+            {
+              "name": "max_results",
+              "value": "100"
+            }
+          ]
+        }
+      },
+      "id": "h1b2c3d4-8003-4000-8000-000000000002",
+      "name": "Fetch Twitter Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tweets = $input.first().json.data || [];\n\nlet totalImpressions = 0;\nlet totalLikes = 0;\nlet totalRetweets = 0;\nlet totalReplies = 0;\nlet topTweet = null;\nlet maxEngagement = 0;\n\nfor (const tweet of tweets) {\n  const metrics = tweet.public_metrics || {};\n  totalImpressions += metrics.impression_count || 0;\n  totalLikes += metrics.like_count || 0;\n  totalRetweets += metrics.retweet_count || 0;\n  totalReplies += metrics.reply_count || 0;\n  \n  const engagement = (metrics.like_count || 0) + (metrics.retweet_count || 0) + (metrics.reply_count || 0);\n  if (engagement > maxEngagement) {\n    maxEngagement = engagement;\n    topTweet = { text: tweet.text?.substring(0, 100), engagement };\n  }\n}\n\nreturn [{\n  json: {\n    period: `${new Date(Date.now() - 7*86400000).toISOString().split('T')[0]} to ${new Date().toISOString().split('T')[0]}`,\n    totalTweets: tweets.length,\n    totalImpressions,\n    totalLikes,\n    totalRetweets,\n    totalReplies,\n    engagementRate: totalImpressions > 0 ? ((totalLikes + totalRetweets + totalReplies) / totalImpressions * 100).toFixed(2) : '0',\n    topTweet: topTweet || { text: 'N/A', engagement: 0 },\n    generatedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "h1b2c3d4-8003-4000-8000-000000000003",
+      "name": "Compile Analytics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "analytics@yourdomain.com",
+        "toEmail": "marketing@yourdomain.com",
+        "subject": "=Weekly Social Media Report - {{ $json.period }}",
+        "text": "=Social Media Analytics Report\nPeriod: {{ $json.period }}\n\n--- Twitter ---\nTweets posted: {{ $json.totalTweets }}\nImpressions: {{ $json.totalImpressions }}\nLikes: {{ $json.totalLikes }}\nRetweets: {{ $json.totalRetweets }}\nReplies: {{ $json.totalReplies }}\nEngagement Rate: {{ $json.engagementRate }}%\n\nTop Tweet: {{ $json.topTweet.text }} ({{ $json.topTweet.engagement }} engagements)\n\nGenerated: {{ $json.generatedAt }}",
+        "options": {}
+      },
+      "id": "h1b2c3d4-8003-4000-8000-000000000004",
+      "name": "Email Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#social-media",
+        "text": ":chart_with_upwards_trend: *Weekly Social Report*\n*Period:* {{ $json.period }}\n\n*Twitter:*\n- Tweets: {{ $json.totalTweets }}\n- Impressions: {{ $json.totalImpressions }}\n- Likes: {{ $json.totalLikes }} | RT: {{ $json.totalRetweets }} | Replies: {{ $json.totalReplies }}\n- Engagement: {{ $json.engagementRate }}%\n\n*Top Tweet:* {{ $json.topTweet.text }}...",
+        "otherOptions": {}
+      },
+      "id": "h1b2c3d4-8003-4000-8000-000000000005",
+      "name": "Slack Report",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Monday 9am Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch Twitter Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Twitter Analytics": {
+      "main": [
+        [
+          {
+            "node": "Compile Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Analytics": {
+      "main": [
+        [
+          {
+            "node": "Email Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Report": {
+      "main": [
+        [
+          {
+            "node": "Slack Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "h1b2c3d4-8003-4000-8000-100000000001"
+  }
+}

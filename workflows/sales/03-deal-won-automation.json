@@ -1,0 +1,12 @@
+{
+  "name": "Deal Won Celebration & Onboarding",
+  "nodes": [
+    {"parameters": {"httpMethod": "POST", "path": "deal-won"}, "name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 1, "position": [250, 300]},
+    {"parameters": {"channel": "#sales-wins", "text": ":tada: Deal Won! {{$json.body.dealName}} - ${{$json.body.amount}} closed by {{$json.body.rep}}"}, "name": "Celebrate Slack", "type": "n8n-nodes-base.slack", "typeVersion": 2, "position": [500, 200]},
+    {"parameters": {"fromEmail": "sales@company.com", "toEmail": "={{$json.body.customerEmail}}", "subject": "Welcome aboard! Next steps for {{$json.body.dealName}}", "message": "Hi {{$json.body.customerName}},\n\nWelcome to our family! Here are your next steps..."}, "name": "Welcome Email", "type": "n8n-nodes-base.gmail", "typeVersion": 2, "position": [500, 400]},
+    {"parameters": {"url": "https://api.hubspot.com/crm/v3/objects/deals/{{$json.body.dealId}}", "method": "PATCH", "body": {"dealstage": "closedwon", "closedate": "={{$now.toISO()}}"}}, "name": "Update CRM", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4, "position": [750, 300]}
+  ],
+  "connections": {"Webhook": {"main": [[{"node": "Celebrate Slack", "type": "main", "index": 0}, {"node": "Welcome Email", "type": "main", "index": 0}]]}, "Celebrate Slack": {"main": [[{"node": "Update CRM", "type": "main", "index": 0}]]}},
+  "settings": {"executionOrder": "v1"},
+  "meta": {"instanceId": "sales-deal-won-003"}
+}

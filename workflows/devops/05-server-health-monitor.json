@@ -1,0 +1,155 @@
+{
+  "name": "Server Health Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "e1b2c3d4-5005-4000-8000-000000000001",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const endpoints = [\n  { name: 'Main Website', url: 'https://yourdomain.com', expectedStatus: 200 },\n  { name: 'API Server', url: 'https://api.yourdomain.com/health', expectedStatus: 200 },\n  { name: 'Admin Panel', url: 'https://admin.yourdomain.com', expectedStatus: 200 },\n  { name: 'CDN', url: 'https://cdn.yourdomain.com/status', expectedStatus: 200 }\n];\nreturn endpoints.map(ep => ({ json: ep }));"
+      },
+      "id": "e1b2c3d4-5005-4000-8000-000000000002",
+      "name": "Define Endpoints",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "e1b2c3d4-5005-4000-8000-000000000003",
+      "name": "Ping Endpoints",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst endpoints = $('Define Endpoints').all();\n\nconst results = items.map((item, i) => {\n  const ep = endpoints[i]?.json || {};\n  const statusCode = item.json.statusCode || 0;\n  const isUp = statusCode === (ep.expectedStatus || 200);\n  return {\n    json: {\n      name: ep.name,\n      url: ep.url,\n      statusCode,\n      expectedStatus: ep.expectedStatus,\n      isUp,\n      checkedAt: new Date().toISOString()\n    }\n  };\n});\n\nconst downServices = results.filter(r => !r.json.isUp);\nreturn [{\n  json: {\n    totalEndpoints: results.length,\n    upCount: results.filter(r => r.json.isUp).length,\n    downCount: downServices.length,\n    hasDownServices: downServices.length > 0,\n    downServices: downServices.map(r => r.json),\n    allResults: results.map(r => r.json),\n    checkedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "e1b2c3d4-5005-4000-8000-000000000004",
+      "name": "Evaluate Health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.hasDownServices }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "e1b2c3d4-5005-4000-8000-000000000005",
+      "name": "Any Services Down?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#incidents",
+        "text": ":rotating_light: *SERVER DOWN ALERT*\n\n*{{ $json.downCount }} service(s) are unreachable:*\n{{ $json.downServices.map(s => '- ' + s.name + ' (' + s.url + ') - Status: ' + s.statusCode).join('\\n') }}\n\n*Overall:* {{ $json.upCount }}/{{ $json.totalEndpoints }} services up\n*Checked at:* {{ $json.checkedAt }}",
+        "otherOptions": {}
+      },
+      "id": "e1b2c3d4-5005-4000-8000-000000000006",
+      "name": "Alert Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1500, 200]
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Define Endpoints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define Endpoints": {
+      "main": [
+        [
+          {
+            "node": "Ping Endpoints",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ping Endpoints": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Health": {
+      "main": [
+        [
+          {
+            "node": "Any Services Down?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Services Down?": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "e1b2c3d4-5005-4000-8000-100000000001"
+  }
+}

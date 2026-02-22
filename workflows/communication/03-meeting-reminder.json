@@ -1,0 +1,149 @@
+{
+  "name": "Meeting Reminder Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 8-18 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "c1b2c3d4-3003-4000-8000-000000000001",
+      "name": "Every 15 Min Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "timeMin",
+              "value": "={{ new Date().toISOString() }}"
+            },
+            {
+              "name": "timeMax",
+              "value": "={{ new Date(Date.now() + 20*60*1000).toISOString() }}"
+            },
+            {
+              "name": "singleEvents",
+              "value": "true"
+            },
+            {
+              "name": "orderBy",
+              "value": "startTime"
+            }
+          ]
+        }
+      },
+      "id": "c1b2c3d4-3003-4000-8000-000000000002",
+      "name": "Check Google Calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const events = $input.first().json.items || [];\nconst now = Date.now();\nconst upcoming = events.filter(event => {\n  const start = new Date(event.start.dateTime || event.start.date).getTime();\n  const minsUntil = (start - now) / 60000;\n  return minsUntil > 0 && minsUntil <= 15;\n});\n\nreturn upcoming.map(event => ({\n  json: {\n    title: event.summary,\n    startTime: event.start.dateTime,\n    location: event.location || 'No location',\n    meetLink: event.hangoutLink || event.location || 'No link',\n    attendees: (event.attendees || []).map(a => a.email).join(', '),\n    minutesUntil: Math.round((new Date(event.start.dateTime).getTime() - now) / 60000)\n  }\n}));"
+      },
+      "id": "c1b2c3d4-3003-4000-8000-000000000003",
+      "name": "Filter Upcoming Meetings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.minutesUntil }}",
+              "operation": "largerEqual",
+              "value2": 1
+            }
+          ]
+        }
+      },
+      "id": "c1b2c3d4-3003-4000-8000-000000000004",
+      "name": "Has Upcoming Meeting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#meetings",
+        "text": ":alarm_clock: *Meeting in {{ $json.minutesUntil }} minutes!*\n\n*Title:* {{ $json.title }}\n*Time:* {{ $json.startTime }}\n*Location:* {{ $json.location }}\n*Join:* {{ $json.meetLink }}\n*Attendees:* {{ $json.attendees }}",
+        "otherOptions": {}
+      },
+      "id": "c1b2c3d4-3003-4000-8000-000000000005",
+      "name": "Slack Reminder",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 200]
+    }
+  ],
+  "connections": {
+    "Every 15 Min Schedule": {
+      "main": [
+        [
+          {
+            "node": "Check Google Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Google Calendar": {
+      "main": [
+        [
+          {
+            "node": "Filter Upcoming Meetings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Upcoming Meetings": {
+      "main": [
+        [
+          {
+            "node": "Has Upcoming Meeting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Upcoming Meeting?": {
+      "main": [
+        [
+          {
+            "node": "Slack Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "c1b2c3d4-3003-4000-8000-100000000001"
+  }
+}

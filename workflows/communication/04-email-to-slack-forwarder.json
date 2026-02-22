@@ -1,0 +1,105 @@
+{
+  "name": "Email to Slack Forwarder",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "readStatus": "unread",
+          "subject": "",
+          "sender": ""
+        },
+        "options": {}
+      },
+      "id": "c1b2c3d4-3004-4000-8000-000000000001",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const email = $input.first().json;\nconst from = email.from || 'Unknown';\nconst subject = email.subject || 'No Subject';\nconst body = (email.text || email.snippet || '').substring(0, 500);\nconst date = email.date || new Date().toISOString();\nconst hasAttachments = (email.payload?.parts || []).some(p => p.filename);\n\nreturn [{\n  json: {\n    from,\n    subject,\n    body,\n    date,\n    hasAttachments,\n    messageId: email.id\n  }\n}];"
+      },
+      "id": "c1b2c3d4-3004-4000-8000-000000000002",
+      "name": "Format Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#email-feed",
+        "text": ":envelope: *New Email*\n\n*From:* {{ $json.from }}\n*Subject:* {{ $json.subject }}\n*Date:* {{ $json.date }}\n{{ $json.hasAttachments ? ':paperclip: Has attachments' : '' }}\n\n>>> {{ $json.body }}",
+        "otherOptions": {
+          "unfurlLinks": false,
+          "unfurlMedia": false
+        }
+      },
+      "id": "c1b2c3d4-3004-4000-8000-000000000003",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "markAsRead",
+        "messageId": "={{ $('Format Email Data').first().json.messageId }}"
+      },
+      "id": "c1b2c3d4-3004-4000-8000-000000000004",
+      "name": "Mark as Read",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Email Data": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack": {
+      "main": [
+        [
+          {
+            "node": "Mark as Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "c1b2c3d4-3004-4000-8000-100000000001"
+  }
+}

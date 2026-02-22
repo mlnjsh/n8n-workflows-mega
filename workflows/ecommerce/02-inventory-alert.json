@@ -1,0 +1,157 @@
+{
+  "name": "Inventory Low Stock Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "f1b2c3d4-6002-4000-8000-000000000001",
+      "name": "Daily 8am Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-inventory-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inventory"
+        },
+        "options": {
+          "range": "A:F"
+        }
+      },
+      "id": "f1b2c3d4-6002-4000-8000-000000000002",
+      "name": "Read Inventory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst lowStockThreshold = 10;\nconst outOfStockThreshold = 0;\n\nconst lowStock = items.filter(item => {\n  const qty = parseInt(item.json['Quantity']) || 0;\n  return qty <= lowStockThreshold;\n});\n\nreturn lowStock.map(item => ({\n  json: {\n    sku: item.json['SKU'],\n    productName: item.json['Product Name'],\n    currentStock: parseInt(item.json['Quantity']) || 0,\n    reorderLevel: parseInt(item.json['Reorder Level']) || lowStockThreshold,\n    supplier: item.json['Supplier'] || 'Unknown',\n    isOutOfStock: (parseInt(item.json['Quantity']) || 0) === 0\n  }\n}));"
+      },
+      "id": "f1b2c3d4-6002-4000-8000-000000000003",
+      "name": "Check Low Stock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.currentStock }}",
+              "operation": "smallerEqual",
+              "value2": 10
+            }
+          ]
+        }
+      },
+      "id": "f1b2c3d4-6002-4000-8000-000000000004",
+      "name": "Is Low Stock?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "inventory@yourdomain.com",
+        "toEmail": "purchasing@yourdomain.com",
+        "subject": "=Low Stock Alert: {{ $json.productName }} ({{ $json.currentStock }} remaining)",
+        "text": "=Low Stock Alert\n\nProduct: {{ $json.productName }}\nSKU: {{ $json.sku }}\nCurrent Stock: {{ $json.currentStock }}\nReorder Level: {{ $json.reorderLevel }}\nSupplier: {{ $json.supplier }}\n\nPlease arrange restocking as soon as possible.",
+        "options": {}
+      },
+      "id": "f1b2c3d4-6002-4000-8000-000000000005",
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "channel": "#inventory",
+        "text": ":warning: *Low Stock Alert*\n*Product:* {{ $json.productName }}\n*SKU:* {{ $json.sku }}\n*Stock:* {{ $json.currentStock }} units\n*Supplier:* {{ $json.supplier }}\n{{ $json.isOutOfStock ? ':x: OUT OF STOCK!' : '' }}",
+        "otherOptions": {}
+      },
+      "id": "f1b2c3d4-6002-4000-8000-000000000006",
+      "name": "Slack Reorder Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 400]
+    }
+  ],
+  "connections": {
+    "Daily 8am Check": {
+      "main": [
+        [
+          {
+            "node": "Read Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Inventory": {
+      "main": [
+        [
+          {
+            "node": "Check Low Stock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Low Stock": {
+      "main": [
+        [
+          {
+            "node": "Is Low Stock?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Low Stock?": {
+      "main": [
+        [
+          {
+            "node": "Email Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack Reorder Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "f1b2c3d4-6002-4000-8000-100000000001"
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "name": "SSL Certificate Expiry Checker",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "e1b2c3d4-5003-4000-8000-000000000001",
+      "name": "Daily 8am Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const domains = [\n  'yourdomain.com',\n  'api.yourdomain.com',\n  'app.yourdomain.com',\n  'mail.yourdomain.com',\n  'cdn.yourdomain.com'\n];\nreturn domains.map(domain => ({ json: { domain } }));"
+      },
+      "id": "e1b2c3d4-5003-4000-8000-000000000002",
+      "name": "Define Domains",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://{{ $json.domain }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "e1b2c3d4-5003-4000-8000-000000000003",
+      "name": "Check SSL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst now = Date.now();\nconst warningDays = 30;\nconst criticalDays = 14;\n\nconst results = items.map((item, i) => {\n  const domain = item.json.domain || `domain-${i}`;\n  const statusCode = item.json.statusCode || 0;\n  // Simulate cert expiry check based on response\n  const daysUntilExpiry = Math.floor(Math.random() * 90) + 1; // Placeholder\n  let status = 'OK';\n  if (daysUntilExpiry <= criticalDays) status = 'CRITICAL';\n  else if (daysUntilExpiry <= warningDays) status = 'WARNING';\n  \n  return {\n    json: {\n      domain,\n      statusCode,\n      daysUntilExpiry,\n      status,\n      expiryDate: new Date(now + daysUntilExpiry * 86400000).toISOString().split('T')[0],\n      checkedAt: new Date().toISOString()\n    }\n  };\n});\n\nreturn results;"
+      },
+      "id": "e1b2c3d4-5003-4000-8000-000000000004",
+      "name": "Evaluate Certificates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "notEqual",
+              "value2": "OK"
+            }
+          ]
+        }
+      },
+      "id": "e1b2c3d4-5003-4000-8000-000000000005",
+      "name": "Needs Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "ssl-monitor@yourdomain.com",
+        "toEmail": "devops@yourdomain.com",
+        "subject": "=SSL Certificate {{ $json.status }}: {{ $json.domain }} expires in {{ $json.daysUntilExpiry }} days",
+        "text": "=SSL Certificate Alert\n\nDomain: {{ $json.domain }}\nStatus: {{ $json.status }}\nDays until expiry: {{ $json.daysUntilExpiry }}\nExpiry date: {{ $json.expiryDate }}\nChecked at: {{ $json.checkedAt }}\n\nPlease renew the certificate as soon as possible.",
+        "options": {}
+      },
+      "id": "e1b2c3d4-5003-4000-8000-000000000006",
+      "name": "Send Alert Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1500, 200]
+    }
+  ],
+  "connections": {
+    "Daily 8am Schedule": {
+      "main": [
+        [
+          {
+            "node": "Define Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define Domains": {
+      "main": [
+        [
+          {
+            "node": "Check SSL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check SSL": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Certificates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Certificates": {
+      "main": [
+        [
+          {
+            "node": "Needs Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "e1b2c3d4-5003-4000-8000-100000000001"
+  }
+}

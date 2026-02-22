@@ -1,0 +1,178 @@
+{
+  "name": "Event Stream Logger",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "event-stream",
+        "responseMode": "responseNode"
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body;\nreturn [{\n  json: {\n    eventId: event.id || `evt_${Date.now()}`,\n    eventType: event.type || 'unknown',\n    source: event.source || 'webhook',\n    payload: JSON.stringify(event.data || {}),\n    timestamp: new Date().toISOString(),\n    metadata: JSON.stringify(event.metadata || {})\n  }\n}];"
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000002",
+      "name": "Normalize Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "operation": "set",
+        "key": "=events:{{ $json.eventType }}:{{ $json.eventId }}",
+        "value": "={{ JSON.stringify($json) }}",
+        "options": {
+          "ttl": 86400
+        }
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000003",
+      "name": "Redis Publish",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO event_log (event_id, event_type, source, payload, timestamp, metadata) VALUES ($1, $2, $3, $4, $5, $6)",
+        "options": {
+          "queryParams": "={{ $json.eventId }},={{ $json.eventType }},={{ $json.source }},={{ $json.payload }},={{ $json.timestamp }},={{ $json.metadata }}"
+        }
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000004",
+      "name": "Log to Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('Normalize Event').first().json.eventType }}",
+              "operation": "contains",
+              "value2": "error"
+            }
+          ]
+        }
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000005",
+      "name": "Is Error Event?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#alerts",
+        "text": ":warning: *Error Event Logged*\n*ID:* {{ $('Normalize Event').first().json.eventId }}\n*Type:* {{ $('Normalize Event').first().json.eventType }}\n*Source:* {{ $('Normalize Event').first().json.source }}\n*Time:* {{ $('Normalize Event').first().json.timestamp }}",
+        "otherOptions": {}
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000006",
+      "name": "Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1500, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, eventId: $('Normalize Event').first().json.eventId }) }}"
+      },
+      "id": "d1b2c3d4-4004-4000-8000-000000000007",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1500, 400]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Event": {
+      "main": [
+        [
+          {
+            "node": "Redis Publish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redis Publish": {
+      "main": [
+        [
+          {
+            "node": "Log to Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Postgres": {
+      "main": [
+        [
+          {
+            "node": "Is Error Event?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Error Event?": {
+      "main": [
+        [
+          {
+            "node": "Slack Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "d1b2c3d4-4004-4000-8000-100000000001"
+  }
+}

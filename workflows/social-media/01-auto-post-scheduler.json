@@ -1,0 +1,168 @@
+{
+  "name": "Social Media Auto Post Scheduler",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9,12,17 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "h1b2c3d4-8001-4000-8000-000000000001",
+      "name": "Posting Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-content-calendar-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Schedule"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ready"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "h1b2c3d4-8001-4000-8000-000000000002",
+      "name": "Read Content Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const posts = $input.all();\nconst now = new Date();\nconst currentHour = now.getHours();\n\nconst readyPost = posts.find(post => {\n  const scheduledDate = post.json['Scheduled Date'];\n  const scheduledHour = parseInt(post.json['Scheduled Hour'] || '9');\n  const postDate = new Date(scheduledDate);\n  return postDate.toDateString() === now.toDateString() && scheduledHour === currentHour;\n});\n\nif (!readyPost) return [];\n\nreturn [{\n  json: {\n    rowIndex: readyPost.json['row_number'],\n    twitterText: readyPost.json['Twitter Text'] || '',\n    linkedinText: readyPost.json['LinkedIn Text'] || '',\n    imageUrl: readyPost.json['Image URL'] || '',\n    hashtags: readyPost.json['Hashtags'] || '',\n    campaign: readyPost.json['Campaign'] || 'General'\n  }\n}];"
+      },
+      "id": "h1b2c3d4-8001-4000-8000-000000000003",
+      "name": "Find Scheduled Post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.twitterText }} {{ $json.hashtags }}",
+        "additionalFields": {}
+      },
+      "id": "h1b2c3d4-8001-4000-8000-000000000004",
+      "name": "Post to Twitter",
+      "type": "n8n-nodes-base.twitter",
+      "typeVersion": 2,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.linkedin.com/v2/ugcPosts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ author: 'urn:li:person:YOUR_PERSON_ID', lifecycleState: 'PUBLISHED', specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text: $json.linkedinText }, shareMediaCategory: 'NONE' } }, visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' } }) }}"
+      },
+      "id": "h1b2c3d4-8001-4000-8000-000000000005",
+      "name": "Post to LinkedIn",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1000, 400]
+    },
+    {
+      "parameters": {
+        "channel": "#social-media",
+        "text": ":mega: *Post Published!*\n*Campaign:* {{ $('Find Scheduled Post').first().json.campaign }}\n*Twitter:* Posted\n*LinkedIn:* Posted\n*Time:* {{ new Date().toISOString() }}",
+        "otherOptions": {}
+      },
+      "id": "h1b2c3d4-8001-4000-8000-000000000006",
+      "name": "Slack Confirm",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Posting Schedule": {
+      "main": [
+        [
+          {
+            "node": "Read Content Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Calendar": {
+      "main": [
+        [
+          {
+            "node": "Find Scheduled Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Scheduled Post": {
+      "main": [
+        [
+          {
+            "node": "Post to Twitter",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post to LinkedIn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Twitter": {
+      "main": [
+        [
+          {
+            "node": "Slack Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to LinkedIn": {
+      "main": [
+        [
+          {
+            "node": "Slack Confirm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "h1b2c3d4-8001-4000-8000-100000000001"
+  }
+}

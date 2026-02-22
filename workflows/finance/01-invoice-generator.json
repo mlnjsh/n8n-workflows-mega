@@ -1,0 +1,137 @@
+{
+  "name": "Invoice Generator and Sender",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "generate-invoice",
+        "responseMode": "lastNode"
+      },
+      "id": "g1b2c3d4-7001-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json.body;\nconst invoiceNumber = `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;\nconst items = data.items || [];\nconst subtotal = items.reduce((sum, item) => sum + (item.quantity * item.unitPrice), 0);\nconst taxRate = data.taxRate || 0.1;\nconst tax = subtotal * taxRate;\nconst total = subtotal + tax;\n\nreturn [{\n  json: {\n    invoiceNumber,\n    clientName: data.clientName,\n    clientEmail: data.clientEmail,\n    clientAddress: data.clientAddress || '',\n    items,\n    subtotal: subtotal.toFixed(2),\n    taxRate: (taxRate * 100).toFixed(0),\n    tax: tax.toFixed(2),\n    total: total.toFixed(2),\n    currency: data.currency || 'USD',\n    dueDate: data.dueDate || new Date(Date.now() + 30*86400000).toISOString().split('T')[0],\n    issueDate: new Date().toISOString().split('T')[0],\n    notes: data.notes || 'Payment due within 30 days.'\n  }\n}];"
+      },
+      "id": "g1b2c3d4-7001-4000-8000-000000000002",
+      "name": "Build Invoice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "billing@yourdomain.com",
+        "toEmail": "={{ $json.clientEmail }}",
+        "subject": "=Invoice {{ $json.invoiceNumber }} - {{ $json.currency }} {{ $json.total }} due {{ $json.dueDate }}",
+        "text": "=Dear {{ $json.clientName }},\n\nPlease find your invoice details below:\n\nInvoice Number: {{ $json.invoiceNumber }}\nIssue Date: {{ $json.issueDate }}\nDue Date: {{ $json.dueDate }}\n\nSubtotal: {{ $json.currency }} {{ $json.subtotal }}\nTax ({{ $json.taxRate }}%): {{ $json.currency }} {{ $json.tax }}\nTotal: {{ $json.currency }} {{ $json.total }}\n\nNotes: {{ $json.notes }}\n\nPlease remit payment by the due date.\n\nBest regards,\nAccounts Department",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7001-4000-8000-000000000003",
+      "name": "Email Invoice",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-invoices-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice Number": "={{ $('Build Invoice').first().json.invoiceNumber }}",
+            "Client": "={{ $('Build Invoice').first().json.clientName }}",
+            "Email": "={{ $('Build Invoice').first().json.clientEmail }}",
+            "Amount": "={{ $('Build Invoice').first().json.total }}",
+            "Currency": "={{ $('Build Invoice').first().json.currency }}",
+            "Issue Date": "={{ $('Build Invoice').first().json.issueDate }}",
+            "Due Date": "={{ $('Build Invoice').first().json.dueDate }}",
+            "Status": "Sent"
+          }
+        }
+      },
+      "id": "g1b2c3d4-7001-4000-8000-000000000004",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, invoiceNumber: $('Build Invoice').first().json.invoiceNumber, total: $('Build Invoice').first().json.total }) }}"
+      },
+      "id": "g1b2c3d4-7001-4000-8000-000000000005",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Invoice": {
+      "main": [
+        [
+          {
+            "node": "Email Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Invoice": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "g1b2c3d4-7001-4000-8000-100000000001"
+  }
+}

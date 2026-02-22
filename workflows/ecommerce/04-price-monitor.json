@@ -1,0 +1,136 @@
+{
+  "name": "Competitor Price Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7,13,19 * * *"
+            }
+          ]
+        }
+      },
+      "id": "f1b2c3d4-6004-4000-8000-000000000001",
+      "name": "Three Times Daily",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-competitor-urls-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Products"
+        },
+        "options": {}
+      },
+      "id": "f1b2c3d4-6004-4000-8000-000000000002",
+      "name": "Read Product URLs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json['Competitor URL'] }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "f1b2c3d4-6004-4000-8000-000000000003",
+      "name": "Scrape Price Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst products = $('Read Product URLs').all();\n\nconst results = items.map((item, i) => {\n  const html = item.json.data || '';\n  const priceMatch = html.match(/\\$([\\d,]+\\.?\\d*)/) || html.match(/price[\"']?\\s*[:=]\\s*[\"']?([\\d,]+\\.?\\d*)/i);\n  const competitorPrice = priceMatch ? parseFloat(priceMatch[1].replace(',', '')) : null;\n  const product = products[i]?.json || {};\n  const ourPrice = parseFloat(product['Our Price']) || 0;\n  const priceDiff = competitorPrice ? (ourPrice - competitorPrice).toFixed(2) : null;\n\n  return {\n    json: {\n      productName: product['Product Name'] || 'Unknown',\n      sku: product['SKU'] || '',\n      ourPrice,\n      competitorPrice,\n      priceDifference: priceDiff,\n      competitor: product['Competitor'] || 'Unknown',\n      isCompetitorCheaper: competitorPrice ? competitorPrice < ourPrice : false,\n      checkedAt: new Date().toISOString()\n    }\n  };\n});\n\nreturn results.filter(r => r.json.isCompetitorCheaper);"
+      },
+      "id": "f1b2c3d4-6004-4000-8000-000000000004",
+      "name": "Compare Prices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#pricing",
+        "text": ":chart_with_downwards_trend: *Price Alert: Competitor is cheaper!*\n\n*Product:* {{ $json.productName }} ({{ $json.sku }})\n*Our Price:* ${{ $json.ourPrice }}\n*Competitor ({{ $json.competitor }}):* ${{ $json.competitorPrice }}\n*Difference:* ${{ $json.priceDifference }}\n*Checked:* {{ $json.checkedAt }}",
+        "otherOptions": {}
+      },
+      "id": "f1b2c3d4-6004-4000-8000-000000000005",
+      "name": "Slack Price Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Three Times Daily": {
+      "main": [
+        [
+          {
+            "node": "Read Product URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Product URLs": {
+      "main": [
+        [
+          {
+            "node": "Scrape Price Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Price Page": {
+      "main": [
+        [
+          {
+            "node": "Compare Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Prices": {
+      "main": [
+        [
+          {
+            "node": "Slack Price Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "f1b2c3d4-6004-4000-8000-100000000001"
+  }
+}

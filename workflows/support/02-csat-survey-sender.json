@@ -1,0 +1,150 @@
+{
+  "name": "CSAT Survey Sender",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket-closed",
+        "responseMode": "responseNode"
+      },
+      "id": "i1b2c3d4-9002-4000-8000-000000000001",
+      "name": "Ticket Closed Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ticket = $input.first().json.body;\nreturn [{\n  json: {\n    ticketId: ticket.ticketId,\n    customerEmail: ticket.customerEmail,\n    customerName: ticket.customerName || 'Customer',\n    subject: ticket.subject,\n    resolvedBy: ticket.agentName || 'Support Team',\n    closedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "i1b2c3d4-9002-4000-8000-000000000002",
+      "name": "Parse Ticket Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "amount": 24,
+        "unit": "hours"
+      },
+      "id": "i1b2c3d4-9002-4000-8000-000000000003",
+      "name": "Wait 24 Hours",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "support@yourdomain.com",
+        "toEmail": "={{ $('Parse Ticket Data').first().json.customerEmail }}",
+        "subject": "=How did we do? Quick survey about ticket #{{ $('Parse Ticket Data').first().json.ticketId }}",
+        "text": "=Hi {{ $('Parse Ticket Data').first().json.customerName }},\n\nYour support ticket #{{ $('Parse Ticket Data').first().json.ticketId }} regarding \"{{ $('Parse Ticket Data').first().json.subject }}\" was recently resolved by {{ $('Parse Ticket Data').first().json.resolvedBy }}.\n\nWe'd love to hear about your experience! Please take 30 seconds to rate our support:\n\nhttps://yourdomain.com/survey?ticket={{ $('Parse Ticket Data').first().json.ticketId }}\n\nYour feedback helps us improve our service for everyone.\n\nThank you!\nThe Support Team",
+        "options": {}
+      },
+      "id": "i1b2c3d4-9002-4000-8000-000000000004",
+      "name": "Send Survey Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-csat-log-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "SurveySent"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Ticket ID": "={{ $('Parse Ticket Data').first().json.ticketId }}",
+            "Customer Email": "={{ $('Parse Ticket Data').first().json.customerEmail }}",
+            "Agent": "={{ $('Parse Ticket Data').first().json.resolvedBy }}",
+            "Closed At": "={{ $('Parse Ticket Data').first().json.closedAt }}",
+            "Survey Sent At": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "i1b2c3d4-9002-4000-8000-000000000005",
+      "name": "Log Survey Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, surveyScheduled: true }) }}"
+      },
+      "id": "i1b2c3d4-9002-4000-8000-000000000006",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [500, 500]
+    }
+  ],
+  "connections": {
+    "Ticket Closed Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Ticket Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Ticket Data": {
+      "main": [
+        [
+          {
+            "node": "Wait 24 Hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 24 Hours": {
+      "main": [
+        [
+          {
+            "node": "Send Survey Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Survey Email": {
+      "main": [
+        [
+          {
+            "node": "Log Survey Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "i1b2c3d4-9002-4000-8000-100000000001"
+  }
+}

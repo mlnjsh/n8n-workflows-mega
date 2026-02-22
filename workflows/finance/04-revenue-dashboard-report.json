@@ -1,0 +1,116 @@
+{
+  "name": "Weekly Revenue Dashboard Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "g1b2c3d4-7004-4000-8000-000000000001",
+      "name": "Monday 8am Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT SUM(amount) AS total_revenue, COUNT(*) AS total_orders, AVG(amount) AS avg_order_value, COUNT(DISTINCT customer_email) AS unique_customers, SUM(CASE WHEN created_at >= NOW() - INTERVAL '7 days' THEN amount ELSE 0 END) AS this_week, SUM(CASE WHEN created_at >= NOW() - INTERVAL '14 days' AND created_at < NOW() - INTERVAL '7 days' THEN amount ELSE 0 END) AS last_week FROM orders WHERE created_at >= NOW() - INTERVAL '14 days' AND status = 'completed'",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7004-4000-8000-000000000002",
+      "name": "Query Revenue Data",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst thisWeek = parseFloat(data.this_week) || 0;\nconst lastWeek = parseFloat(data.last_week) || 0;\nconst growth = lastWeek > 0 ? ((thisWeek - lastWeek) / lastWeek * 100).toFixed(1) : 'N/A';\n\nconst report = {\n  periodEnd: new Date().toISOString().split('T')[0],\n  periodStart: new Date(Date.now() - 7*86400000).toISOString().split('T')[0],\n  totalRevenue: parseFloat(data.total_revenue || 0).toFixed(2),\n  totalOrders: parseInt(data.total_orders) || 0,\n  avgOrderValue: parseFloat(data.avg_order_value || 0).toFixed(2),\n  uniqueCustomers: parseInt(data.unique_customers) || 0,\n  thisWeekRevenue: thisWeek.toFixed(2),\n  lastWeekRevenue: lastWeek.toFixed(2),\n  weekOverWeekGrowth: growth,\n  growthDirection: thisWeek >= lastWeek ? 'up' : 'down'\n};\n\nreturn [{ json: report }];"
+      },
+      "id": "g1b2c3d4-7004-4000-8000-000000000003",
+      "name": "Format Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "reports@yourdomain.com",
+        "toEmail": "leadership@yourdomain.com",
+        "subject": "=Weekly Revenue Report: ${{ $json.thisWeekRevenue }} ({{ $json.growthDirection === 'up' ? '+' : '' }}{{ $json.weekOverWeekGrowth }}% WoW)",
+        "text": "=Weekly Revenue Dashboard Report\n{{ $json.periodStart }} to {{ $json.periodEnd }}\n\n--- Revenue Summary ---\nThis Week: ${{ $json.thisWeekRevenue }}\nLast Week: ${{ $json.lastWeekRevenue }}\nWoW Growth: {{ $json.weekOverWeekGrowth }}%\n\n--- Key Metrics ---\nTotal Orders: {{ $json.totalOrders }}\nAvg Order Value: ${{ $json.avgOrderValue }}\nUnique Customers: {{ $json.uniqueCustomers }}\n\nThis report is auto-generated weekly.",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7004-4000-8000-000000000004",
+      "name": "Email Report",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "channel": "#revenue",
+        "text": ":bar_chart: *Weekly Revenue Report*\n*Period:* {{ $json.periodStart }} to {{ $json.periodEnd }}\n\n*This Week:* ${{ $json.thisWeekRevenue }}\n*Last Week:* ${{ $json.lastWeekRevenue }}\n*Growth:* {{ $json.weekOverWeekGrowth }}% {{ $json.growthDirection === 'up' ? ':chart_with_upwards_trend:' : ':chart_with_downwards_trend:' }}\n\n*Orders:* {{ $json.totalOrders }} | *AOV:* ${{ $json.avgOrderValue }} | *Customers:* {{ $json.uniqueCustomers }}",
+        "otherOptions": {}
+      },
+      "id": "g1b2c3d4-7004-4000-8000-000000000005",
+      "name": "Slack Report",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1000, 400]
+    }
+  ],
+  "connections": {
+    "Monday 8am Schedule": {
+      "main": [
+        [
+          {
+            "node": "Query Revenue Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Revenue Data": {
+      "main": [
+        [
+          {
+            "node": "Format Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Report": {
+      "main": [
+        [
+          {
+            "node": "Email Report",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "g1b2c3d4-7004-4000-8000-100000000001"
+  }
+}

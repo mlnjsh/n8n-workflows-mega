@@ -1,0 +1,151 @@
+{
+  "name": "Support Escalation Manager",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */1 * * *"
+            }
+          ]
+        }
+      },
+      "id": "i1b2c3d4-9004-4000-8000-000000000001",
+      "name": "Hourly Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT t.id, t.subject, t.customer_email, t.customer_name, t.priority, t.status, t.assigned_to, t.created_at, t.last_updated, EXTRACT(EPOCH FROM (NOW() - t.created_at))/3600 AS hours_open, EXTRACT(EPOCH FROM (NOW() - t.last_updated))/3600 AS hours_since_update FROM tickets t WHERE t.status NOT IN ('closed', 'resolved') AND ((t.priority = 'critical' AND t.created_at < NOW() - INTERVAL '2 hours') OR (t.priority = 'high' AND t.created_at < NOW() - INTERVAL '8 hours') OR (t.priority = 'medium' AND t.created_at < NOW() - INTERVAL '24 hours') OR (t.last_updated < NOW() - INTERVAL '12 hours')) ORDER BY CASE t.priority WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, t.created_at ASC",
+        "options": {}
+      },
+      "id": "i1b2c3d4-9004-4000-8000-000000000002",
+      "name": "Check Old Tickets",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tickets = $input.all();\nif (tickets.length === 0 || !tickets[0].json.id) {\n  return [{ json: { hasEscalations: false, count: 0 } }];\n}\n\nconst escalations = tickets.map(t => ({\n  json: {\n    ticketId: t.json.id,\n    subject: t.json.subject,\n    customerName: t.json.customer_name,\n    customerEmail: t.json.customer_email,\n    priority: t.json.priority,\n    assignedTo: t.json.assigned_to || 'Unassigned',\n    hoursOpen: Math.round(parseFloat(t.json.hours_open) || 0),\n    hoursSinceUpdate: Math.round(parseFloat(t.json.hours_since_update) || 0),\n    escalationLevel: parseFloat(t.json.hours_open) > 48 ? 'MANAGER' : 'TEAM_LEAD'\n  }\n}));\n\nreturn escalations;"
+      },
+      "id": "i1b2c3d4-9004-4000-8000-000000000003",
+      "name": "Build Escalation List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.hasEscalations !== false }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "i1b2c3d4-9004-4000-8000-000000000004",
+      "name": "Has Escalations?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE tickets SET escalated = true, escalation_level = $2, escalated_at = NOW() WHERE id = $1",
+        "options": {
+          "queryParams": "={{ $json.ticketId }},={{ $json.escalationLevel }}"
+        }
+      },
+      "id": "i1b2c3d4-9004-4000-8000-000000000005",
+      "name": "Mark Escalated",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "channel": "#support-escalations",
+        "text": ":rotating_light: *Ticket Escalation*\n\n*Ticket:* #{{ $('Build Escalation List').item.json.ticketId }}\n*Subject:* {{ $('Build Escalation List').item.json.subject }}\n*Customer:* {{ $('Build Escalation List').item.json.customerName }}\n*Priority:* {{ $('Build Escalation List').item.json.priority }}\n*Open for:* {{ $('Build Escalation List').item.json.hoursOpen }} hours\n*Last update:* {{ $('Build Escalation List').item.json.hoursSinceUpdate }} hours ago\n*Assigned to:* {{ $('Build Escalation List').item.json.assignedTo }}\n*Escalation Level:* {{ $('Build Escalation List').item.json.escalationLevel }}",
+        "otherOptions": {}
+      },
+      "id": "i1b2c3d4-9004-4000-8000-000000000006",
+      "name": "Slack Manager Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1500, 200]
+    }
+  ],
+  "connections": {
+    "Hourly Check": {
+      "main": [
+        [
+          {
+            "node": "Check Old Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Old Tickets": {
+      "main": [
+        [
+          {
+            "node": "Build Escalation List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Escalation List": {
+      "main": [
+        [
+          {
+            "node": "Has Escalations?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Escalations?": {
+      "main": [
+        [
+          {
+            "node": "Mark Escalated",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Mark Escalated": {
+      "main": [
+        [
+          {
+            "node": "Slack Manager Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "i1b2c3d4-9004-4000-8000-100000000001"
+  }
+}

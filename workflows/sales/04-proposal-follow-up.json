@@ -1,0 +1,13 @@
+{
+  "name": "Automated Proposal Follow-Up",
+  "nodes": [
+    {"parameters": {"rule": {"interval": [{"field": "days", "daysInterval": 1}]}}, "name": "Daily Check", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1, "position": [250, 300]},
+    {"parameters": {"url": "https://api.hubspot.com/crm/v3/objects/deals/search", "method": "POST", "body": {"filterGroups": [{"filters": [{"propertyName": "dealstage", "operator": "EQ", "value": "proposalsent"}]}]}}, "name": "Get Pending Proposals", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4, "position": [450, 300]},
+    {"parameters": {"conditions": {"boolean": [{"value1": "={{$now.diff($json.properties.proposal_sent_date, 'days')}}", "operation": "largerEqual", "value2": 3}]}}, "name": "3+ Days Old?", "type": "n8n-nodes-base.if", "typeVersion": 1, "position": [650, 300]},
+    {"parameters": {"fromEmail": "sales@company.com", "toEmail": "={{$json.properties.contact_email}}", "subject": "Following up on our proposal for {{$json.properties.dealname}}", "message": "Hi {{$json.properties.contact_name}},\n\nJust checking in on the proposal we sent. Happy to answer any questions!"}, "name": "Send Follow-Up", "type": "n8n-nodes-base.gmail", "typeVersion": 2, "position": [850, 250]},
+    {"parameters": {"channel": "#sales", "text": "Follow-up sent for {{$json.properties.dealname}} (${{$json.properties.amount}})"}, "name": "Log to Slack", "type": "n8n-nodes-base.slack", "typeVersion": 2, "position": [1050, 250]}
+  ],
+  "connections": {"Daily Check": {"main": [[{"node": "Get Pending Proposals", "type": "main", "index": 0}]]}, "Get Pending Proposals": {"main": [[{"node": "3+ Days Old?", "type": "main", "index": 0}]]}, "3+ Days Old?": {"main": [[{"node": "Send Follow-Up", "type": "main", "index": 0}], []]}, "Send Follow-Up": {"main": [[{"node": "Log to Slack", "type": "main", "index": 0}]]}},
+  "settings": {"executionOrder": "v1"},
+  "meta": {"instanceId": "sales-followup-004"}
+}

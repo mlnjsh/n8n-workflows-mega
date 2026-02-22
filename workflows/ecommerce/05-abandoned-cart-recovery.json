@@ -1,0 +1,164 @@
+{
+  "name": "Abandoned Cart Recovery",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */4 * * *"
+            }
+          ]
+        }
+      },
+      "id": "f1b2c3d4-6005-4000-8000-000000000001",
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.id AS cart_id, c.customer_email, c.customer_name, c.total_amount, c.created_at, c.items FROM carts c WHERE c.status = 'abandoned' AND c.created_at > NOW() - INTERVAL '48 hours' AND c.created_at < NOW() - INTERVAL '1 hour' AND c.recovery_email_sent = false ORDER BY c.created_at DESC LIMIT 50",
+        "options": {}
+      },
+      "id": "f1b2c3d4-6005-4000-8000-000000000002",
+      "name": "Query Abandoned Carts",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const carts = $input.all();\nreturn carts.map(cart => ({\n  json: {\n    cartId: cart.json.cart_id,\n    email: cart.json.customer_email,\n    name: cart.json.customer_name || 'Valued Customer',\n    totalAmount: parseFloat(cart.json.total_amount).toFixed(2),\n    items: typeof cart.json.items === 'string' ? JSON.parse(cart.json.items) : cart.json.items,\n    abandonedAt: cart.json.created_at,\n    recoveryUrl: `https://yourdomain.com/cart/recover?id=${cart.json.cart_id}`\n  }\n}));"
+      },
+      "id": "f1b2c3d4-6005-4000-8000-000000000003",
+      "name": "Format Cart Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "shop@yourdomain.com",
+        "toEmail": "={{ $json.email }}",
+        "subject": "={{ $json.name }}, you left something behind!",
+        "text": "=Hi {{ $json.name }},\n\nWe noticed you left some items in your cart. Don't worry, we saved them for you!\n\nYour cart total: ${{ $json.totalAmount }}\n\nComplete your purchase now and get free shipping:\n{{ $json.recoveryUrl }}\n\nThis offer expires in 24 hours.\n\nBest regards,\nThe Shop Team",
+        "options": {}
+      },
+      "id": "f1b2c3d4-6005-4000-8000-000000000004",
+      "name": "Send Recovery Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE carts SET recovery_email_sent = true, recovery_email_date = NOW() WHERE id = $1",
+        "options": {
+          "queryParams": "={{ $json.cartId }}"
+        }
+      },
+      "id": "f1b2c3d4-6005-4000-8000-000000000005",
+      "name": "Mark Email Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-recovery-log-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "RecoveryLog"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Cart ID": "={{ $('Format Cart Data').first().json.cartId }}",
+            "Email": "={{ $('Format Cart Data').first().json.email }}",
+            "Amount": "={{ $('Format Cart Data').first().json.totalAmount }}",
+            "Sent At": "={{ new Date().toISOString() }}"
+          }
+        }
+      },
+      "id": "f1b2c3d4-6005-4000-8000-000000000006",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1500, 300]
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [
+        [
+          {
+            "node": "Query Abandoned Carts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Abandoned Carts": {
+      "main": [
+        [
+          {
+            "node": "Format Cart Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Cart Data": {
+      "main": [
+        [
+          {
+            "node": "Send Recovery Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Recovery Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Email Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Email Sent": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "f1b2c3d4-6005-4000-8000-100000000001"
+  }
+}

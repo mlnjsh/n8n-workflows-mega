@@ -1,0 +1,196 @@
+{
+  "name": "User-Generated Content Collector",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */4 * * *"
+            }
+          ]
+        }
+      },
+      "id": "h1b2c3d4-8004-4000-8000-000000000001",
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.twitter.com/2/tweets/search/recent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "#YourBrandHashtag has:media -is:retweet"
+            },
+            {
+              "name": "max_results",
+              "value": "25"
+            },
+            {
+              "name": "tweet.fields",
+              "value": "author_id,created_at,public_metrics,attachments"
+            },
+            {
+              "name": "expansions",
+              "value": "author_id,attachments.media_keys"
+            },
+            {
+              "name": "media.fields",
+              "value": "url,preview_image_url,type"
+            }
+          ]
+        }
+      },
+      "id": "h1b2c3d4-8004-4000-8000-000000000002",
+      "name": "Search Hashtag Content",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst tweets = data.data || [];\nconst users = data.includes?.users || [];\nconst media = data.includes?.media || [];\n\nconst minEngagement = 5;\n\nconst quality = tweets.filter(tweet => {\n  const metrics = tweet.public_metrics || {};\n  const engagement = (metrics.like_count || 0) + (metrics.retweet_count || 0);\n  return engagement >= minEngagement;\n}).map(tweet => {\n  const author = users.find(u => u.id === tweet.author_id);\n  const metrics = tweet.public_metrics || {};\n  return {\n    json: {\n      tweetId: tweet.id,\n      text: tweet.text,\n      authorName: author?.name || 'Unknown',\n      authorHandle: author?.username || 'unknown',\n      likes: metrics.like_count || 0,\n      retweets: metrics.retweet_count || 0,\n      createdAt: tweet.created_at,\n      engagement: (metrics.like_count || 0) + (metrics.retweet_count || 0)\n    }\n  };\n});\n\nreturn quality.length > 0 ? quality : [{ json: { empty: true } }];"
+      },
+      "id": "h1b2c3d4-8004-4000-8000-000000000003",
+      "name": "Filter Quality Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.empty }}",
+              "operation": "notEqual",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "h1b2c3d4-8004-4000-8000-000000000004",
+      "name": "Has Quality UGC?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-ugc-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "UGC"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tweet ID": "={{ $json.tweetId }}",
+            "Author": "={{ $json.authorHandle }}",
+            "Text": "={{ $json.text }}",
+            "Likes": "={{ $json.likes }}",
+            "Retweets": "={{ $json.retweets }}",
+            "Date": "={{ $json.createdAt }}",
+            "Status": "New"
+          }
+        }
+      },
+      "id": "h1b2c3d4-8004-4000-8000-000000000005",
+      "name": "Save to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "channel": "#ugc",
+        "text": ":camera_with_flash: *New UGC Found!*\n*Author:* @{{ $json.authorHandle }}\n*Engagement:* {{ $json.engagement }}\n*Content:* {{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "h1b2c3d4-8004-4000-8000-000000000006",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1500, 200]
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [
+        [
+          {
+            "node": "Search Hashtag Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Hashtag Content": {
+      "main": [
+        [
+          {
+            "node": "Filter Quality Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Quality Content": {
+      "main": [
+        [
+          {
+            "node": "Has Quality UGC?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Quality UGC?": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Save to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "h1b2c3d4-8004-4000-8000-100000000001"
+  }
+}

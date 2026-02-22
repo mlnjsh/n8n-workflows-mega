@@ -1,0 +1,131 @@
+{
+  "name": "Overdue Payment Reminder",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "g1b2c3d4-7003-4000-8000-000000000001",
+      "name": "Weekday 9am Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-invoices-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Invoices"
+        },
+        "options": {}
+      },
+      "id": "g1b2c3d4-7003-4000-8000-000000000002",
+      "name": "Read Invoices",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const invoices = $input.all();\nconst today = new Date();\n\nconst overdue = invoices.filter(inv => {\n  const dueDate = new Date(inv.json['Due Date']);\n  const status = inv.json['Status'];\n  return dueDate < today && status !== 'Paid' && status !== 'Cancelled';\n}).map(inv => {\n  const dueDate = new Date(inv.json['Due Date']);\n  const daysOverdue = Math.floor((today - dueDate) / 86400000);\n  return {\n    json: {\n      invoiceNumber: inv.json['Invoice Number'],\n      clientName: inv.json['Client'],\n      clientEmail: inv.json['Email'],\n      amount: inv.json['Amount'],\n      currency: inv.json['Currency'] || 'USD',\n      dueDate: inv.json['Due Date'],\n      daysOverdue,\n      urgency: daysOverdue > 30 ? 'CRITICAL' : daysOverdue > 14 ? 'HIGH' : 'MEDIUM'\n    }\n  };\n});\n\nreturn overdue;"
+      },
+      "id": "g1b2c3d4-7003-4000-8000-000000000003",
+      "name": "Find Overdue Invoices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "billing@yourdomain.com",
+        "toEmail": "={{ $json.clientEmail }}",
+        "subject": "=Payment Reminder: Invoice {{ $json.invoiceNumber }} is {{ $json.daysOverdue }} days overdue",
+        "text": "=Dear {{ $json.clientName }},\n\nThis is a friendly reminder that Invoice {{ $json.invoiceNumber }} for {{ $json.currency }} {{ $json.amount }} was due on {{ $json.dueDate }} and is now {{ $json.daysOverdue }} days overdue.\n\nPlease arrange payment at your earliest convenience. If you have already made the payment, please disregard this notice.\n\nIf you have any questions about this invoice, please don't hesitate to contact us.\n\nBest regards,\nAccounts Receivable",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7003-4000-8000-000000000004",
+      "name": "Send Reminder Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#finance",
+        "text": ":money_with_wings: *Overdue Payment Reminder Sent*\n*Invoice:* {{ $json.invoiceNumber }}\n*Client:* {{ $json.clientName }}\n*Amount:* {{ $json.currency }} {{ $json.amount }}\n*Days Overdue:* {{ $json.daysOverdue }}\n*Urgency:* {{ $json.urgency }}",
+        "otherOptions": {}
+      },
+      "id": "g1b2c3d4-7003-4000-8000-000000000005",
+      "name": "Slack Log",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Weekday 9am Schedule": {
+      "main": [
+        [
+          {
+            "node": "Read Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Invoices": {
+      "main": [
+        [
+          {
+            "node": "Find Overdue Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Overdue Invoices": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Slack Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "g1b2c3d4-7003-4000-8000-100000000001"
+  }
+}

@@ -1,0 +1,154 @@
+{
+  "name": "Deploy Notification Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "deploy-notify",
+        "responseMode": "responseNode"
+      },
+      "id": "e1b2c3d4-5002-4000-8000-000000000001",
+      "name": "CI/CD Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const deploy = $input.first().json.body;\nreturn [{\n  json: {\n    environment: deploy.environment || 'production',\n    version: deploy.version || 'unknown',\n    service: deploy.service || 'main-app',\n    deployer: deploy.deployer || 'CI/CD',\n    commitHash: deploy.commit || 'n/a',\n    status: deploy.status || 'success',\n    duration: deploy.duration || 'n/a',\n    changelog: deploy.changelog || 'No changelog provided',\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "e1b2c3d4-5002-4000-8000-000000000002",
+      "name": "Parse Deploy Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#deployments",
+        "text": "={{ $json.status === 'success' ? ':rocket:' : ':x:' }} *Deploy {{ $json.status.toUpperCase() }}*\n\n*Service:* {{ $json.service }}\n*Environment:* {{ $json.environment }}\n*Version:* {{ $json.version }}\n*Deployer:* {{ $json.deployer }}\n*Commit:* `{{ $json.commitHash }}`\n*Duration:* {{ $json.duration }}\n\n*Changelog:*\n{{ $json.changelog }}",
+        "otherOptions": {}
+      },
+      "id": "e1b2c3d4-5002-4000-8000-000000000003",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [750, 200]
+    },
+    {
+      "parameters": {
+        "fromEmail": "devops@yourdomain.com",
+        "toEmail": "engineering@yourdomain.com",
+        "subject": "=Deploy {{ $json.status }}: {{ $json.service }} v{{ $json.version }} to {{ $json.environment }}",
+        "text": "=Deployment Notification\n\nService: {{ $json.service }}\nEnvironment: {{ $json.environment }}\nVersion: {{ $json.version }}\nStatus: {{ $json.status }}\nDeployer: {{ $json.deployer }}\nCommit: {{ $json.commitHash }}\nDuration: {{ $json.duration }}\nTime: {{ $json.timestamp }}\n\nChangelog:\n{{ $json.changelog }}",
+        "options": {}
+      },
+      "id": "e1b2c3d4-5002-4000-8000-000000000004",
+      "name": "Email Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [750, 400]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-deploy-log-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "DeployLog"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.timestamp }}",
+            "Service": "={{ $json.service }}",
+            "Version": "={{ $json.version }}",
+            "Environment": "={{ $json.environment }}",
+            "Status": "={{ $json.status }}",
+            "Deployer": "={{ $json.deployer }}",
+            "Commit": "={{ $json.commitHash }}",
+            "Duration": "={{ $json.duration }}"
+          }
+        }
+      },
+      "id": "e1b2c3d4-5002-4000-8000-000000000005",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, timestamp: $('Parse Deploy Data').first().json.timestamp }) }}"
+      },
+      "id": "e1b2c3d4-5002-4000-8000-000000000006",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "CI/CD Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Deploy Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Deploy Data": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notify": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "e1b2c3d4-5002-4000-8000-100000000001"
+  }
+}

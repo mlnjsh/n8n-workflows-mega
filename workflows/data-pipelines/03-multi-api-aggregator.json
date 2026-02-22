@@ -1,0 +1,201 @@
+{
+  "name": "Multi-API Data Aggregator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000001",
+      "name": "Daily 6am Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.service-a.com/v1/metrics",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000002",
+      "name": "Fetch API A",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 150]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.service-b.com/v2/stats",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000003",
+      "name": "Fetch API B",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.service-c.com/data/summary",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000004",
+      "name": "Fetch API C",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 450]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000005",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputs = $input.all();\nconst aggregated = {\n  date: new Date().toISOString().split('T')[0],\n  serviceA: inputs[0]?.json || {},\n  serviceB: inputs[1]?.json || {},\n  serviceC: inputs[2]?.json || {},\n  totalRecords: (inputs[0]?.json?.count || 0) + (inputs[1]?.json?.count || 0) + (inputs[2]?.json?.count || 0),\n  aggregatedAt: new Date().toISOString()\n};\nreturn [{ json: aggregated }];"
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000006",
+      "name": "Aggregate Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-aggregation-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "DailyAggregation"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.date }}",
+            "Total Records": "={{ $json.totalRecords }}",
+            "Service A Data": "={{ JSON.stringify($json.serviceA) }}",
+            "Service B Data": "={{ JSON.stringify($json.serviceB) }}",
+            "Service C Data": "={{ JSON.stringify($json.serviceC) }}",
+            "Aggregated At": "={{ $json.aggregatedAt }}"
+          }
+        }
+      },
+      "id": "d1b2c3d4-4003-4000-8000-000000000007",
+      "name": "Save to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Daily 6am Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch API A",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch API B",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch API C",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch API A": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch API B": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fetch API C": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Data": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "d1b2c3d4-4003-4000-8000-100000000001"
+  }
+}

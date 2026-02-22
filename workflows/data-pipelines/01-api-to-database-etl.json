@@ -1,0 +1,164 @@
+{
+  "name": "API to Database ETL Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d1b2c3d4-4001-4000-8000-000000000001",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.example.com/v1/data",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "since",
+              "value": "={{ new Date(Date.now() - 6*60*60*1000).toISOString() }}"
+            },
+            {
+              "name": "limit",
+              "value": "1000"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "d1b2c3d4-4001-4000-8000-000000000002",
+      "name": "Fetch External API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst transformed = items.map(item => {\n  const data = item.json;\n  return {\n    json: {\n      external_id: data.id,\n      name: data.name?.trim() || 'Unknown',\n      email: data.email?.toLowerCase() || null,\n      value: parseFloat(data.value) || 0,\n      category: data.category || 'uncategorized',\n      source: 'external_api',\n      fetched_at: new Date().toISOString(),\n      raw_data: JSON.stringify(data)\n    }\n  };\n});\nreturn transformed;"
+      },
+      "id": "d1b2c3d4-4001-4000-8000-000000000003",
+      "name": "Transform Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO external_data (external_id, name, email, value, category, source, fetched_at, raw_data) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (external_id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, value = EXCLUDED.value, category = EXCLUDED.category, fetched_at = EXCLUDED.fetched_at, raw_data = EXCLUDED.raw_data",
+        "options": {
+          "queryParams": "={{ $json.external_id }},={{ $json.name }},={{ $json.email }},={{ $json.value }},={{ $json.category }},={{ $json.source }},={{ $json.fetched_at }},={{ $json.raw_data }}"
+        }
+      },
+      "id": "d1b2c3d4-4001-4000-8000-000000000004",
+      "name": "Upsert to Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn [{\n  json: {\n    recordsProcessed: items.length,\n    completedAt: new Date().toISOString(),\n    status: 'success'\n  }\n}];"
+      },
+      "id": "d1b2c3d4-4001-4000-8000-000000000005",
+      "name": "Count Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#data-pipeline",
+        "text": ":white_check_mark: *ETL Pipeline Complete*\n*Records processed:* {{ $json.recordsProcessed }}\n*Completed at:* {{ $json.completedAt }}",
+        "otherOptions": {}
+      },
+      "id": "d1b2c3d4-4001-4000-8000-000000000006",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1500, 300]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch External API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch External API": {
+      "main": [
+        [
+          {
+            "node": "Transform Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform Data": {
+      "main": [
+        [
+          {
+            "node": "Upsert to Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert to Postgres": {
+      "main": [
+        [
+          {
+            "node": "Count Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Results": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "d1b2c3d4-4001-4000-8000-100000000001"
+  }
+}

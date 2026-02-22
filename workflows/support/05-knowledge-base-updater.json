@@ -1,0 +1,185 @@
+{
+  "name": "Knowledge Base Auto-Updater",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ticket-resolved",
+        "responseMode": "responseNode"
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000001",
+      "name": "Resolved Ticket Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "content": "Analyze this resolved support ticket and determine if it should be added to the knowledge base as a FAQ article.\n\nTicket Subject: {{ $json.body.subject }}\nCustomer Question: {{ $json.body.description }}\nResolution: {{ $json.body.resolution }}\nCategory: {{ $json.body.category }}\n\nReturn JSON with:\n- shouldAddToKB (boolean, true if this is a common issue that others might face)\n- faqTitle (clear question title for the KB article)\n- faqAnswer (concise, helpful answer based on the resolution)\n- category (knowledge base category)\n- tags (array of relevant tags)\n- relatedTopics (array of related KB topic suggestions)\n- confidence (0-1 how useful this would be as a KB article)"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 1500
+        }
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000002",
+      "name": "OpenAI Extract FAQ",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.3,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const analysis = JSON.parse($input.first().json.message.content);\nconst ticket = $('Resolved Ticket Webhook').first().json.body;\nreturn [{\n  json: {\n    ticketId: ticket.ticketId,\n    ...analysis,\n    sourceTicket: ticket.subject,\n    extractedAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000003",
+      "name": "Parse KB Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.shouldAddToKB }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000004",
+      "name": "Should Add to KB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "resource": "page",
+        "operation": "create",
+        "parentPageId": "your-kb-parent-page-id",
+        "title": "={{ $json.faqTitle }}",
+        "content": "={{ $json.faqAnswer }}",
+        "options": {}
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000005",
+      "name": "Create Notion Page",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.1,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "channel": "#knowledge-base",
+        "text": ":book: *New KB Article Created*\n\n*Title:* {{ $('Parse KB Content').first().json.faqTitle }}\n*Category:* {{ $('Parse KB Content').first().json.category }}\n*Tags:* {{ $('Parse KB Content').first().json.tags.join(', ') }}\n*Source Ticket:* {{ $('Parse KB Content').first().json.sourceTicket }}\n*Confidence:* {{ $('Parse KB Content').first().json.confidence }}",
+        "otherOptions": {}
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000006",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1500, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, addedToKB: $('Parse KB Content').first().json.shouldAddToKB }) }}"
+      },
+      "id": "i1b2c3d4-9005-4000-8000-000000000007",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 400]
+    }
+  ],
+  "connections": {
+    "Resolved Ticket Webhook": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Extract FAQ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Extract FAQ": {
+      "main": [
+        [
+          {
+            "node": "Parse KB Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse KB Content": {
+      "main": [
+        [
+          {
+            "node": "Should Add to KB?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should Add to KB?": {
+      "main": [
+        [
+          {
+            "node": "Create Notion Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Notion Page": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notify": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "i1b2c3d4-9005-4000-8000-100000000001"
+  }
+}

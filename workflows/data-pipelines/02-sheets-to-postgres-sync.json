@@ -1,0 +1,133 @@
+{
+  "name": "Google Sheets to Postgres Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */2 * * *"
+            }
+          ]
+        }
+      },
+      "id": "d1b2c3d4-4002-4000-8000-000000000001",
+      "name": "Every 2 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-source-spreadsheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Data"
+        },
+        "options": {
+          "range": "A:H"
+        }
+      },
+      "id": "d1b2c3d4-4002-4000-8000-000000000002",
+      "name": "Read Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all();\nconst validated = rows.filter(row => {\n  const d = row.json;\n  return d.ID && d.Name && d.Email;\n}).map(row => {\n  const d = row.json;\n  return {\n    json: {\n      id: parseInt(d.ID),\n      name: d.Name.trim(),\n      email: d.Email.toLowerCase().trim(),\n      phone: d.Phone || null,\n      status: d.Status || 'active',\n      amount: parseFloat(d.Amount) || 0,\n      created_date: d['Created Date'] || new Date().toISOString(),\n      updated_at: new Date().toISOString()\n    }\n  };\n});\n\nreturn validated;"
+      },
+      "id": "d1b2c3d4-4002-4000-8000-000000000003",
+      "name": "Validate and Transform",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO contacts (id, name, email, phone, status, amount, created_date, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone, status = EXCLUDED.status, amount = EXCLUDED.amount, updated_at = EXCLUDED.updated_at",
+        "options": {
+          "queryParams": "={{ $json.id }},={{ $json.name }},={{ $json.email }},={{ $json.phone }},={{ $json.status }},={{ $json.amount }},={{ $json.created_date }},={{ $json.updated_at }}"
+        }
+      },
+      "id": "d1b2c3d4-4002-4000-8000-000000000004",
+      "name": "Postgres Upsert",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#data-sync",
+        "text": ":arrows_counterclockwise: *Sheets-to-Postgres sync complete*\n*Records synced:* {{ $input.all().length }}\n*Time:* {{ new Date().toISOString() }}",
+        "otherOptions": {}
+      },
+      "id": "d1b2c3d4-4002-4000-8000-000000000005",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Every 2 Hours": {
+      "main": [
+        [
+          {
+            "node": "Read Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Validate and Transform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Transform": {
+      "main": [
+        [
+          {
+            "node": "Postgres Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Upsert": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "d1b2c3d4-4002-4000-8000-100000000001"
+  }
+}

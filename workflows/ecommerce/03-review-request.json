@@ -1,0 +1,133 @@
+{
+  "name": "Post-Purchase Review Request",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "f1b2c3d4-6003-4000-8000-000000000001",
+      "name": "Daily 10am Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-orders-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Orders"
+        },
+        "options": {
+          "range": "A:H"
+        }
+      },
+      "id": "f1b2c3d4-6003-4000-8000-000000000002",
+      "name": "Read Orders",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const orders = $input.all();\nconst now = Date.now();\nconst sevenDaysMs = 7 * 24 * 60 * 60 * 1000;\n\nconst eligibleOrders = orders.filter(order => {\n  const orderDate = new Date(order.json['Date']).getTime();\n  const daysSinceOrder = (now - orderDate) / 86400000;\n  const status = order.json['Status'];\n  const reviewRequested = order.json['Review Requested'];\n  return daysSinceOrder >= 7 && daysSinceOrder <= 8 && status === 'Delivered' && reviewRequested !== 'Yes';\n});\n\nreturn eligibleOrders.map(order => ({\n  json: {\n    orderId: order.json['Order ID'],\n    customerName: order.json['Customer'],\n    customerEmail: order.json['Email'],\n    items: order.json['Items'],\n    orderDate: order.json['Date'],\n    rowIndex: order.json['row_number']\n  }\n}));"
+      },
+      "id": "f1b2c3d4-6003-4000-8000-000000000003",
+      "name": "Find 7-Day-Old Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "reviews@yourdomain.com",
+        "toEmail": "={{ $json.customerEmail }}",
+        "subject": "=How was your order, {{ $json.customerName }}? We'd love your feedback!",
+        "text": "=Hi {{ $json.customerName }},\n\nWe hope you're enjoying your recent purchase (Order: {{ $json.orderId }})!\n\nWe'd love to hear about your experience. Your review helps other customers make informed decisions and helps us improve.\n\nPlease take a moment to leave a review:\nhttps://yourdomain.com/review?order={{ $json.orderId }}\n\nAs a thank you, enjoy 10% off your next order with code REVIEW10!\n\nBest regards,\nThe Team",
+        "options": {}
+      },
+      "id": "f1b2c3d4-6003-4000-8000-000000000004",
+      "name": "Send Review Request Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#reviews",
+        "text": ":star: Review request sent to {{ $json.customerName }} ({{ $json.customerEmail }}) for order {{ $json.orderId }}",
+        "otherOptions": {}
+      },
+      "id": "f1b2c3d4-6003-4000-8000-000000000005",
+      "name": "Log to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Daily 10am Schedule": {
+      "main": [
+        [
+          {
+            "node": "Read Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Orders": {
+      "main": [
+        [
+          {
+            "node": "Find 7-Day-Old Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find 7-Day-Old Orders": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Request Email": {
+      "main": [
+        [
+          {
+            "node": "Log to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "f1b2c3d4-6003-4000-8000-100000000001"
+  }
+}

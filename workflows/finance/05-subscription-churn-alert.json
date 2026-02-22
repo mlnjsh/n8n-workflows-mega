@@ -1,0 +1,116 @@
+{
+  "name": "Subscription Churn Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "subscription-cancel",
+        "responseMode": "responseNode"
+      },
+      "id": "g1b2c3d4-7005-4000-8000-000000000001",
+      "name": "Cancel Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body;\nreturn [{\n  json: {\n    customerId: event.customerId,\n    customerName: event.customerName,\n    customerEmail: event.customerEmail,\n    plan: event.plan || 'unknown',\n    mrr: parseFloat(event.monthlyAmount) || 0,\n    subscriptionStart: event.startDate,\n    cancelReason: event.reason || 'Not provided',\n    cancelledAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "g1b2c3d4-7005-4000-8000-000000000002",
+      "name": "Parse Cancel Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#churn-alerts",
+        "text": ":rotating_light: *Subscription Cancelled*\n\n*Customer:* {{ $json.customerName }} ({{ $json.customerEmail }})\n*Plan:* {{ $json.plan }}\n*MRR Lost:* ${{ $json.mrr }}\n*Reason:* {{ $json.cancelReason }}\n*Customer since:* {{ $json.subscriptionStart }}\n*Cancelled at:* {{ $json.cancelledAt }}",
+        "otherOptions": {}
+      },
+      "id": "g1b2c3d4-7005-4000-8000-000000000003",
+      "name": "Slack Churn Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "retention@yourdomain.com",
+        "toEmail": "={{ $json.customerEmail }}",
+        "subject": "We're sorry to see you go, {{ $json.customerName }}",
+        "text": "=Hi {{ $json.customerName }},\n\nWe're sorry to hear you've decided to cancel your subscription.\n\nWe value your feedback and would love to understand how we can improve. Your reason for cancelling was noted as: {{ $json.cancelReason }}\n\nAs a special offer, we'd like to offer you 50% off your next 3 months if you decide to come back. Use code COMEBACK50 at checkout.\n\nIf there's anything we can do to address your concerns, please reply to this email.\n\nBest regards,\nThe Customer Success Team",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7005-4000-8000-000000000004",
+      "name": "Send Retention Offer",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, customerId: $('Parse Cancel Event').first().json.customerId }) }}"
+      },
+      "id": "g1b2c3d4-7005-4000-8000-000000000005",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Cancel Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Cancel Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Cancel Event": {
+      "main": [
+        [
+          {
+            "node": "Slack Churn Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Churn Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Retention Offer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Retention Offer": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "g1b2c3d4-7005-4000-8000-100000000001"
+  }
+}

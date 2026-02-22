@@ -1,0 +1,161 @@
+{
+  "name": "E-Commerce Order Processor",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-order",
+        "responseMode": "responseNode"
+      },
+      "id": "f1b2c3d4-6001-4000-8000-000000000001",
+      "name": "New Order Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $input.first().json.body;\nreturn [{\n  json: {\n    orderId: order.id || `ORD-${Date.now()}`,\n    customerName: order.customerName,\n    customerEmail: order.customerEmail,\n    items: order.items || [],\n    totalAmount: order.totalAmount || 0,\n    currency: order.currency || 'USD',\n    shippingAddress: order.shippingAddress || '',\n    orderDate: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "f1b2c3d4-6001-4000-8000-000000000002",
+      "name": "Parse Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "your-inventory-sheet-id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order ID": "={{ $json.orderId }}",
+            "Customer": "={{ $json.customerName }}",
+            "Email": "={{ $json.customerEmail }}",
+            "Items": "={{ JSON.stringify($json.items) }}",
+            "Total": "={{ $json.totalAmount }}",
+            "Currency": "={{ $json.currency }}",
+            "Shipping Address": "={{ $json.shippingAddress }}",
+            "Date": "={{ $json.orderDate }}",
+            "Status": "Processing"
+          }
+        }
+      },
+      "id": "f1b2c3d4-6001-4000-8000-000000000003",
+      "name": "Update Inventory Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "orders@yourdomain.com",
+        "toEmail": "={{ $('Parse Order').first().json.customerEmail }}",
+        "subject": "=Order Confirmation - {{ $('Parse Order').first().json.orderId }}",
+        "text": "=Dear {{ $('Parse Order').first().json.customerName }},\n\nThank you for your order!\n\nOrder ID: {{ $('Parse Order').first().json.orderId }}\nTotal: {{ $('Parse Order').first().json.currency }} {{ $('Parse Order').first().json.totalAmount }}\nDate: {{ $('Parse Order').first().json.orderDate }}\n\nWe are processing your order and will notify you when it ships.\n\nShipping Address: {{ $('Parse Order').first().json.shippingAddress }}\n\nBest regards,\nThe Team",
+        "options": {}
+      },
+      "id": "f1b2c3d4-6001-4000-8000-000000000004",
+      "name": "Send Confirmation Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#orders",
+        "text": ":shopping_bags: *New Order!*\n*Order:* {{ $('Parse Order').first().json.orderId }}\n*Customer:* {{ $('Parse Order').first().json.customerName }}\n*Total:* {{ $('Parse Order').first().json.currency }} {{ $('Parse Order').first().json.totalAmount }}",
+        "otherOptions": {}
+      },
+      "id": "f1b2c3d4-6001-4000-8000-000000000005",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, orderId: $('Parse Order').first().json.orderId }) }}"
+      },
+      "id": "f1b2c3d4-6001-4000-8000-000000000006",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1500, 300]
+    }
+  ],
+  "connections": {
+    "New Order Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Order": {
+      "main": [
+        [
+          {
+            "node": "Update Inventory Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Inventory Sheet": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notify": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "f1b2c3d4-6001-4000-8000-100000000001"
+  }
+}

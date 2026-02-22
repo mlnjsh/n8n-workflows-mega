@@ -1,0 +1,118 @@
+{
+  "name": "Sentry Error to Jira Ticket",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sentry-webhook",
+        "responseMode": "responseNode"
+      },
+      "id": "e1b2c3d4-5004-4000-8000-000000000001",
+      "name": "Sentry Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body;\nconst data = event.data || {};\nconst issue = data.issue || data.event || {};\n\nreturn [{\n  json: {\n    sentryId: issue.id || event.id || 'unknown',\n    title: issue.title || event.message || 'Untitled Error',\n    culprit: issue.culprit || 'Unknown',\n    level: issue.level || 'error',\n    platform: issue.platform || 'unknown',\n    firstSeen: issue.firstSeen || new Date().toISOString(),\n    count: issue.count || 1,\n    url: issue.permalink || `https://sentry.io/issues/${issue.id}`,\n    project: data.project?.name || 'unknown'\n  }\n}];"
+      },
+      "id": "e1b2c3d4-5004-4000-8000-000000000002",
+      "name": "Parse Sentry Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://your-jira-instance.atlassian.net/rest/api/3/issue",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fields: { project: { key: 'BUG' }, issuetype: { name: 'Bug' }, summary: '[Sentry] ' + $json.title, description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Sentry Error Report' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Culprit: ' + $json.culprit }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Level: ' + $json.level }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Platform: ' + $json.platform }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Occurrences: ' + $json.count }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Sentry URL: ' + $json.url }] }] }, priority: { name: $json.level === 'fatal' ? 'Highest' : $json.level === 'error' ? 'High' : 'Medium' }, labels: ['sentry', 'auto-created'] } }) }}"
+      },
+      "id": "e1b2c3d4-5004-4000-8000-000000000003",
+      "name": "Create Jira Ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#sentry-alerts",
+        "text": ":bug: *New Sentry Error -> Jira Ticket Created*\n\n*Error:* {{ $('Parse Sentry Event').first().json.title }}\n*Level:* {{ $('Parse Sentry Event').first().json.level }}\n*Project:* {{ $('Parse Sentry Event').first().json.project }}\n*Occurrences:* {{ $('Parse Sentry Event').first().json.count }}\n*Sentry:* {{ $('Parse Sentry Event').first().json.url }}\n*Jira:* {{ $json.key }}",
+        "otherOptions": {}
+      },
+      "id": "e1b2c3d4-5004-4000-8000-000000000004",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ received: true, jiraKey: $json.key }) }}"
+      },
+      "id": "e1b2c3d4-5004-4000-8000-000000000005",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Sentry Webhook": {
+      "main": [
+        [
+          {
+            "node": "Parse Sentry Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Sentry Event": {
+      "main": [
+        [
+          {
+            "node": "Create Jira Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Jira Ticket": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notify": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "instanceId": "e1b2c3d4-5004-4000-8000-100000000001"
+  }
+}
