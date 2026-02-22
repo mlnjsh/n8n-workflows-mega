@@ -1,0 +1,234 @@
+{
+  "name": "Meeting Recording to Notes",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "meeting-notes",
+        "options": {
+          "rawBody": true
+        },
+        "responseMode": "responseNode"
+      },
+      "id": "c3d4e5f6-1003-4000-a003-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "meeting-notes-001"
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "binaryPropertyName": "data",
+        "options": {
+          "language": "en",
+          "responseFormat": "verbose_json",
+          "temperature": 0
+        }
+      },
+      "id": "c3d4e5f6-1003-4000-a003-000000000002",
+      "name": "OpenAI Whisper",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.3,
+      "position": [460, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional meeting notes assistant. Analyze the following meeting transcript and produce a structured output in JSON format with these fields:\n\n- \"summary\": A 2-3 paragraph executive summary\n- \"keyDecisions\": Array of decisions made during the meeting\n- \"actionItems\": Array of objects with \"task\", \"assignee\", \"deadline\" fields\n- \"openQuestions\": Array of unresolved questions\n- \"participants\": Array of identified speakers/participants\n\nTranscript:\n{{ $json.text }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 2048,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "c3d4e5f6-1003-4000-a003-000000000003",
+      "name": "OpenAI Extract Actions",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.3,
+      "position": [680, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "page",
+        "operation": "create",
+        "databaseId": {
+          "__rl": true,
+          "value": "your-meetings-database-id",
+          "mode": "id"
+        },
+        "title": "=Meeting Notes - {{ $now.format('yyyy-MM-dd HH:mm') }}",
+        "bodyUi": {
+          "blockValues": [
+            {
+              "type": "heading_2",
+              "richText": {
+                "text": [
+                  {
+                    "textContent": "Summary"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "richText": {
+                "text": [
+                  {
+                    "textContent": "={{ JSON.parse($json.message.content).summary }}"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "heading_2",
+              "richText": {
+                "text": [
+                  {
+                    "textContent": "Action Items"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "richText": {
+                "text": [
+                  {
+                    "textContent": "={{ JSON.parse($json.message.content).actionItems.map(a => '- [ ] ' + a.task + ' (' + a.assignee + ', due: ' + a.deadline + ')').join('\\n') }}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "id": "c3d4e5f6-1003-4000-a003-000000000004",
+      "name": "Notion Save",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [900, 300],
+      "credentials": {
+        "notionApi": {
+          "id": "2",
+          "name": "Notion API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#meeting-notes",
+        "text": "=:memo: *New Meeting Notes Available*\n\n*Summary:* {{ JSON.parse($('OpenAI Extract Actions').item.json.message.content).summary.substring(0, 200) }}...\n\n*Action Items:*\n{{ JSON.parse($('OpenAI Extract Actions').item.json.message.content).actionItems.map(a => '- ' + a.task + ' → ' + a.assignee).join('\\n') }}\n\n<{{ $json.url }}|View in Notion>",
+        "otherOptions": {}
+      },
+      "id": "c3d4e5f6-1003-4000-a003-000000000005",
+      "name": "Slack Notify",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1120, 300],
+      "credentials": {
+        "slackApi": {
+          "id": "4",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, meetingNotes: JSON.parse($('OpenAI Extract Actions').item.json.message.content), notionPageId: $('Notion Save').item.json.id }) }}"
+      },
+      "id": "c3d4e5f6-1003-4000-a003-000000000006",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Whisper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Whisper": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Extract Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Extract Actions": {
+      "main": [
+        [
+          {
+            "node": "Notion Save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion Save": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notify": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  }
+}

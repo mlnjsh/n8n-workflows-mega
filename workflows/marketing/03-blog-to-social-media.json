@@ -1,0 +1,207 @@
+{
+  "name": "Blog to Social Media Auto-Post",
+  "nodes": [
+    {
+      "parameters": {
+        "feedUrl": "https://blog.example.com/rss.xml",
+        "options": {}
+      },
+      "id": "c1b2c3d4-3333-4000-8000-000000000001",
+      "name": "RSS Trigger",
+      "type": "n8n-nodes-base.rssFeedReadTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "gpt-4o"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a social media manager. Given the following blog post title and summary, create:\n1. A Twitter/X post (max 280 chars, include relevant hashtags)\n2. A LinkedIn post (professional tone, 2-3 paragraphs, include a call to action)\n\nBlog Title: {{ $json.title }}\nBlog Summary: {{ $json.contentSnippet }}\nBlog URL: {{ $json.link }}\n\nRespond in JSON format:\n{\"twitter\": \"...\", \"linkedin\": \"...\"}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 1000,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "c1b2c3d4-3333-4000-8000-000000000002",
+      "name": "OpenAI - Create Posts",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [500, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "6",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = JSON.parse($input.first().json.message.content);\nreturn [{ json: response }];"
+      },
+      "id": "c1b2c3d4-3333-4000-8000-000000000003",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.twitter }}",
+        "additionalFields": {}
+      },
+      "id": "c1b2c3d4-3333-4000-8000-000000000004",
+      "name": "Twitter - Post Tweet",
+      "type": "n8n-nodes-base.twitter",
+      "typeVersion": 2,
+      "position": [960, 200],
+      "credentials": {
+        "twitterOAuth2Api": {
+          "id": "7",
+          "name": "Twitter OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "post",
+        "operation": "create",
+        "text": "={{ $json.linkedin }}",
+        "shareMediaCategory": "ARTICLE",
+        "additionalFields": {
+          "originalUrl": "={{ $('RSS Trigger').item.json.link }}",
+          "title": "={{ $('RSS Trigger').item.json.title }}"
+        }
+      },
+      "id": "c1b2c3d4-3333-4000-8000-000000000005",
+      "name": "LinkedIn - Post",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [960, 400],
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "8",
+          "name": "LinkedIn OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms",
+          "mode": "list",
+          "cachedResultName": "Social Media Log"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "date": "={{ $now.toISO() }}",
+            "blog_title": "={{ $('RSS Trigger').item.json.title }}",
+            "blog_url": "={{ $('RSS Trigger').item.json.link }}",
+            "twitter_posted": "true",
+            "linkedin_posted": "true"
+          }
+        },
+        "options": {}
+      },
+      "id": "c1b2c3d4-3333-4000-8000-000000000006",
+      "name": "Google Sheets - Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1200, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "9",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "RSS Trigger": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Create Posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Create Posts": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Twitter - Post Tweet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "LinkedIn - Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Twitter - Post Tweet": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  },
+  "tags": [
+    {
+      "name": "marketing"
+    },
+    {
+      "name": "social-media"
+    }
+  ]
+}

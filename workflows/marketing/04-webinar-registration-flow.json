@@ -1,0 +1,181 @@
+{
+  "name": "Webinar Registration Flow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "webinar-registration",
+        "responseMode": "lastNode",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              }
+            ]
+          }
+        }
+      },
+      "id": "d1b2c3d4-4444-4000-8000-000000000001",
+      "name": "Webhook - Registration Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "webinar-registration"
+    },
+    {
+      "parameters": {
+        "resource": "registrant",
+        "operation": "create",
+        "meetingId": "={{ $json.body.webinar_id }}",
+        "email": "={{ $json.body.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.body.first_name }}",
+          "lastName": "={{ $json.body.last_name }}",
+          "org": "={{ $json.body.company }}",
+          "jobTitle": "={{ $json.body.job_title }}"
+        }
+      },
+      "id": "d1b2c3d4-4444-4000-8000-000000000002",
+      "name": "Zoom - Register Attendee",
+      "type": "n8n-nodes-base.zoom",
+      "typeVersion": 1,
+      "position": [500, 300],
+      "credentials": {
+        "zoomOAuth2Api": {
+          "id": "10",
+          "name": "Zoom OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "upsert",
+        "email": "={{ $('Webhook - Registration Form').item.json.body.email }}",
+        "additionalFields": {
+          "firstName": "={{ $('Webhook - Registration Form').item.json.body.first_name }}",
+          "lastName": "={{ $('Webhook - Registration Form').item.json.body.last_name }}",
+          "company": "={{ $('Webhook - Registration Form').item.json.body.company }}",
+          "properties": [
+            {
+              "property": "last_webinar_registered",
+              "value": "={{ $('Webhook - Registration Form').item.json.body.webinar_name }}"
+            },
+            {
+              "property": "webinar_registration_date",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "d1b2c3d4-4444-4000-8000-000000000003",
+      "name": "HubSpot - Upsert Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [740, 300],
+      "credentials": {
+        "hubspotApi": {
+          "id": "1",
+          "name": "HubSpot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook - Registration Form').item.json.body.email }}",
+        "subject": "=You're registered for {{ $('Webhook - Registration Form').item.json.body.webinar_name }}!",
+        "emailType": "html",
+        "message": "=<h2>You're all set, {{ $('Webhook - Registration Form').item.json.body.first_name }}!</h2><p>Your registration for <strong>{{ $('Webhook - Registration Form').item.json.body.webinar_name }}</strong> has been confirmed.</p><p><strong>Join URL:</strong> {{ $('Zoom - Register Attendee').item.json.join_url }}</p><p>Add it to your calendar and we'll see you there!</p><p>Best,<br>The Events Team</p>",
+        "options": {
+          "replyTo": "events@example.com"
+        }
+      },
+      "id": "d1b2c3d4-4444-4000-8000-000000000004",
+      "name": "Gmail - Confirmation Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [980, 200],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#marketing-events",
+        "text": "=:clipboard: *New Webinar Registration*\n*Webinar:* {{ $('Webhook - Registration Form').item.json.body.webinar_name }}\n*Attendee:* {{ $('Webhook - Registration Form').item.json.body.first_name }} {{ $('Webhook - Registration Form').item.json.body.last_name }}\n*Company:* {{ $('Webhook - Registration Form').item.json.body.company }}\n*Email:* {{ $('Webhook - Registration Form').item.json.body.email }}",
+        "otherOptions": {}
+      },
+      "id": "d1b2c3d4-4444-4000-8000-000000000005",
+      "name": "Slack - Notify Events Channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [980, 400],
+      "credentials": {
+        "slackApi": {
+          "id": "2",
+          "name": "Slack API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Registration Form": {
+      "main": [
+        [
+          {
+            "node": "Zoom - Register Attendee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zoom - Register Attendee": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Upsert Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot - Upsert Contact": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Confirmation Email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack - Notify Events Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  },
+  "tags": [
+    {
+      "name": "marketing"
+    },
+    {
+      "name": "webinar"
+    }
+  ]
+}

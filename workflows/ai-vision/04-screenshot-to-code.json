@@ -1,0 +1,134 @@
+{
+  "name": "Screenshot to Code",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "screenshot-to-code",
+        "options": {
+          "rawBody": true
+        },
+        "responseMode": "responseNode"
+      },
+      "id": "c9d0e1f2-2004-4000-b004-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "screenshot-to-code-001"
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a UI analysis expert. Analyze the provided screenshot image and produce a detailed description of the UI layout. Include:\n- Overall layout structure (header, sidebar, main content, footer)\n- Component hierarchy and nesting\n- Colors, fonts, spacing patterns\n- Interactive elements (buttons, inputs, dropdowns)\n- Responsive design considerations\n- Grid/flexbox layout suggestions\n\nProvide a structured JSON response with:\n- \"layout\": Object describing the page structure\n- \"components\": Array of UI components identified\n- \"colorPalette\": Object with primary, secondary, accent, background, text colors as hex\n- \"typography\": Object with font families, sizes, weights\n- \"spacing\": Object with common padding/margin values\n\nAnalyze the uploaded screenshot."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 2500,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "c9d0e1f2-2004-4000-b004-000000000002",
+      "name": "OpenAI Vision Analyze UI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.3,
+      "position": [460, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an expert frontend developer. Based on the following UI analysis, generate clean, semantic, responsive HTML with inline Tailwind CSS classes. The code should:\n\n1. Use semantic HTML5 elements\n2. Be fully responsive using Tailwind CSS utility classes\n3. Include appropriate hover/focus states\n4. Use the exact color palette from the analysis\n5. Include placeholder content matching the layout\n6. Be production-ready and well-commented\n\nUI Analysis:\n{{ $json.message.content }}\n\nReturn a JSON object with:\n- \"html\": The complete HTML code as a string\n- \"dependencies\": Array of any external dependencies needed\n- \"notes\": Array of implementation notes or suggestions"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 4000,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "c9d0e1f2-2004-4000-b004-000000000003",
+      "name": "OpenAI Generate HTML",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.3,
+      "position": [680, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, uiAnalysis: JSON.parse($('OpenAI Vision Analyze UI').item.json.message.content), generatedCode: JSON.parse($json.message.content) }) }}"
+      },
+      "id": "c9d0e1f2-2004-4000-b004-000000000004",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Vision Analyze UI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Vision Analyze UI": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Generate HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Generate HTML": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  }
+}

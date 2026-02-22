@@ -1,0 +1,190 @@
+{
+  "name": "Exit Survey Collector",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "exit-survey",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e1b2c3d4-0005-4000-8000-000000000001",
+      "name": "Webhook - Employee Exit",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "exit-survey-collector"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.body.employeeEmail }}",
+        "subject": "Exit Survey - We Value Your Feedback",
+        "emailType": "html",
+        "message": "<h2>Exit Survey</h2><p>Dear {{ $json.body.employeeName }},</p><p>As you transition out of the company, we'd love to hear your honest feedback. Your responses help us improve the workplace for everyone.</p><p>Please complete the survey at the following link:</p><p><a href=\"{{ $json.body.surveyUrl }}?employee={{ $json.body.employeeId }}&dept={{ $json.body.department }}\">Complete Exit Survey</a></p><p>This survey is <strong>confidential</strong> and should take about 10 minutes to complete.</p><p>Thank you for your time and contributions to the team.</p><p>Best regards,<br>HR Team</p>",
+        "options": {
+          "replyTo": "hr@company.com"
+        }
+      },
+      "id": "e1b2c3d4-0005-4000-8000-000000000002",
+      "name": "Gmail - Send Survey",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [500, 300],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4",
+          "name": "Gmail OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Exit survey sent to ' + $('Webhook - Employee Exit').item.json.body.employeeName }) }}"
+      },
+      "id": "e1b2c3d4-0005-4000-8000-000000000003",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [500, 500]
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {
+          "webhookSuffix": "survey-response"
+        }
+      },
+      "id": "e1b2c3d4-0005-4000-8000-000000000004",
+      "name": "Wait - For Survey Response",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": {
+          "value": "1GHI789_exit_survey_responses_id"
+        },
+        "range": "Responses!A:J",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.format('yyyy-MM-dd') }}",
+            "Employee ID": "={{ $json.body.employeeId }}",
+            "Department": "={{ $json.body.department }}",
+            "Tenure (months)": "={{ $json.body.tenureMonths }}",
+            "Overall Rating": "={{ $json.body.overallRating }}",
+            "Manager Rating": "={{ $json.body.managerRating }}",
+            "Culture Rating": "={{ $json.body.cultureRating }}",
+            "Reason for Leaving": "={{ $json.body.reasonForLeaving }}",
+            "Would Recommend": "={{ $json.body.wouldRecommend }}",
+            "Comments": "={{ $json.body.additionalComments }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "e1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Google Sheets - Collect Response",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1000, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6",
+          "name": "Google Sheets OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#hr-private",
+        "text": ":clipboard: *Exit Survey Received*\n\n*Department:* {{ $json.body.department }}\n*Tenure:* {{ $json.body.tenureMonths }} months\n*Overall Rating:* {{ $json.body.overallRating }}/5\n*Manager Rating:* {{ $json.body.managerRating }}/5\n*Culture Rating:* {{ $json.body.cultureRating }}/5\n*Reason for Leaving:* {{ $json.body.reasonForLeaving }}\n*Would Recommend:* {{ $json.body.wouldRecommend }}\n\n_Full details logged in the Exit Survey spreadsheet._",
+        "otherOptions": {
+          "sendAsUser": "Exit Survey Bot"
+        }
+      },
+      "id": "e1b2c3d4-0005-4000-8000-000000000006",
+      "name": "Slack - Summary to HR",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1250, 300],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "2",
+          "name": "Slack OAuth"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Employee Exit": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Send Survey",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Send Survey": {
+      "main": [
+        [
+          {
+            "node": "Wait - For Survey Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait - For Survey Response": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Collect Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Collect Response": {
+      "main": [
+        [
+          {
+            "node": "Slack - Summary to HR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "HR",
+      "id": "1"
+    },
+    {
+      "name": "Offboarding",
+      "id": "7"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "1"
+}

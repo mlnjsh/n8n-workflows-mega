@@ -1,0 +1,125 @@
+{
+  "name": "Lead Capture to CRM",
+  "nodes": [
+    {
+      "parameters": {
+        "formId": "abc123def"
+      },
+      "id": "a1b2c3d4-1111-4000-8000-000000000001",
+      "name": "Typeform Trigger",
+      "type": "n8n-nodes-base.typeformTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "typeform-lead-capture"
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "create",
+        "email": "={{ $json.answers[0].email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.answers[1].text }}",
+          "lastName": "={{ $json.answers[2].text }}",
+          "company": "={{ $json.answers[3].text }}",
+          "phone": "={{ $json.answers[4].phone_number }}",
+          "lifecycleStage": "lead"
+        }
+      },
+      "id": "a1b2c3d4-1111-4000-8000-000000000002",
+      "name": "HubSpot - Create Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [500, 300],
+      "credentials": {
+        "hubspotApi": {
+          "id": "1",
+          "name": "HubSpot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#sales-leads",
+        "text": ":tada: *New Lead Captured!*\n\n*Name:* {{ $json.properties.firstname }} {{ $json.properties.lastname }}\n*Email:* {{ $json.properties.email }}\n*Company:* {{ $json.properties.company }}\n\nView in HubSpot: https://app.hubspot.com/contacts/{{ $json.id }}",
+        "otherOptions": {}
+      },
+      "id": "a1b2c3d4-1111-4000-8000-000000000003",
+      "name": "Slack - Notify Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [750, 200],
+      "credentials": {
+        "slackApi": {
+          "id": "2",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('HubSpot - Create Contact').item.json.properties.email }}",
+        "subject": "Welcome! Here's what to expect next",
+        "emailType": "html",
+        "message": "<h2>Welcome, {{ $('HubSpot - Create Contact').item.json.properties.firstname }}!</h2><p>Thank you for your interest. A member of our team will reach out within 24 hours.</p><p>In the meantime, check out our <a href='https://example.com/resources'>resources page</a>.</p><p>Best regards,<br>The Sales Team</p>",
+        "options": {
+          "replyTo": "sales@example.com"
+        }
+      },
+      "id": "a1b2c3d4-1111-4000-8000-000000000004",
+      "name": "Gmail - Welcome Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [750, 400],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3",
+          "name": "Gmail OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Typeform Trigger": {
+      "main": [
+        [
+          {
+            "node": "HubSpot - Create Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot - Create Contact": {
+      "main": [
+        [
+          {
+            "node": "Slack - Notify Team",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gmail - Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  },
+  "tags": [
+    {
+      "name": "marketing"
+    },
+    {
+      "name": "lead-capture"
+    }
+  ]
+}

@@ -1,0 +1,182 @@
+{
+  "name": "Employee Birthday Announcer",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "c1b2c3d4-0003-4000-8000-000000000001",
+      "name": "Schedule - Daily 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "sheetId": {
+          "value": "1ABC123_employee_directory_sheet_id"
+        },
+        "range": "Employees!A:F",
+        "options": {}
+      },
+      "id": "c1b2c3d4-0003-4000-8000-000000000002",
+      "name": "Google Sheets - Get Employees",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [500, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6",
+          "name": "Google Sheets OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date();\nconst month = today.getMonth() + 1;\nconst day = today.getDate();\n\nconst birthdayPeople = [];\n\nfor (const item of $input.all()) {\n  const birthday = item.json.birthday;\n  if (birthday) {\n    const parts = birthday.split('-');\n    const bMonth = parseInt(parts[1]);\n    const bDay = parseInt(parts[2]);\n    if (bMonth === month && bDay === day) {\n      birthdayPeople.push({\n        json: {\n          name: item.json.name,\n          email: item.json.email,\n          department: item.json.department,\n          birthday: item.json.birthday,\n          slackId: item.json.slackId\n        }\n      });\n    }\n  }\n}\n\nreturn birthdayPeople.length > 0 ? birthdayPeople : [{ json: { noBirthdays: true } }];"
+      },
+      "id": "c1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Code - Check Birthdays",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.noBirthdays }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notTrue"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c1b2c3d4-0003-4000-8000-000000000004",
+      "name": "IF Birthday Today",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#celebrations",
+        "text": ":birthday: *Happy Birthday {{ $json.name }}!* :tada:\n\nLet's all wish {{ $json.name }} from the {{ $json.department }} team a wonderful birthday today! :cake: :balloon:",
+        "otherOptions": {
+          "sendAsUser": "Birthday Bot",
+          "unfurlLinks": false
+        }
+      },
+      "id": "c1b2c3d4-0003-4000-8000-000000000005",
+      "name": "Slack - Post Celebration",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1250, 200],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "2",
+          "name": "Slack OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "c1b2c3d4-0003-4000-8000-000000000006",
+      "name": "No Operation - No Birthdays",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1250, 400]
+    }
+  ],
+  "connections": {
+    "Schedule - Daily 9am": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Get Employees",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Get Employees": {
+      "main": [
+        [
+          {
+            "node": "Code - Check Birthdays",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Check Birthdays": {
+      "main": [
+        [
+          {
+            "node": "IF Birthday Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Birthday Today": {
+      "main": [
+        [
+          {
+            "node": "Slack - Post Celebration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation - No Birthdays",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "HR",
+      "id": "1"
+    },
+    {
+      "name": "Culture",
+      "id": "4"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "1"
+}

@@ -1,0 +1,146 @@
+{
+  "name": "Meeting Booked Notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "calendly-meeting-booked",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7777-4000-8000-000000000001",
+      "name": "Webhook - Calendly",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "calendly-meeting-booked"
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body.payload;\nreturn [{\n  json: {\n    invitee_name: event.invitee.name,\n    invitee_email: event.invitee.email,\n    event_type: event.event_type.name,\n    start_time: event.event.start_time,\n    end_time: event.event.end_time,\n    meeting_url: event.event.location?.join_url || 'TBD',\n    questions_and_answers: event.questions_and_answers || [],\n    utm_source: event.tracking?.utm_source || 'direct'\n  }\n}];"
+      },
+      "id": "g1b2c3d4-7777-4000-8000-000000000002",
+      "name": "Code - Parse Calendly Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "upsert",
+        "externalId": "Email",
+        "externalIdValue": "={{ $json.invitee_email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.invitee_name.split(' ')[0] }}",
+          "lastName": "={{ $json.invitee_name.split(' ').slice(1).join(' ') }}",
+          "description": "=Meeting booked: {{ $json.event_type }} on {{ $json.start_time }}. Source: {{ $json.utm_source }}"
+        }
+      },
+      "id": "g1b2c3d4-7777-4000-8000-000000000003",
+      "name": "Salesforce - Upsert Contact",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [720, 300],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "13",
+          "name": "Salesforce OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#sales-meetings",
+        "text": "=:calendar: *New Meeting Booked!*\n\n*Prospect:* {{ $('Code - Parse Calendly Data').item.json.invitee_name }}\n*Email:* {{ $('Code - Parse Calendly Data').item.json.invitee_email }}\n*Meeting Type:* {{ $('Code - Parse Calendly Data').item.json.event_type }}\n*Date/Time:* {{ $('Code - Parse Calendly Data').item.json.start_time }}\n*Source:* {{ $('Code - Parse Calendly Data').item.json.utm_source }}\n*Meeting Link:* {{ $('Code - Parse Calendly Data').item.json.meeting_url }}",
+        "otherOptions": {}
+      },
+      "id": "g1b2c3d4-7777-4000-8000-000000000004",
+      "name": "Slack - Notify Sales Team",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [960, 200],
+      "credentials": {
+        "slackApi": {
+          "id": "2",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "=sales-ae@example.com",
+        "subject": "=Meeting Prep Brief: {{ $('Code - Parse Calendly Data').item.json.invitee_name }} - {{ $('Code - Parse Calendly Data').item.json.event_type }}",
+        "emailType": "html",
+        "message": "=<h2>Meeting Prep Brief</h2><p><strong>Prospect:</strong> {{ $('Code - Parse Calendly Data').item.json.invitee_name }}</p><p><strong>Email:</strong> {{ $('Code - Parse Calendly Data').item.json.invitee_email }}</p><p><strong>Meeting Type:</strong> {{ $('Code - Parse Calendly Data').item.json.event_type }}</p><p><strong>Scheduled:</strong> {{ $('Code - Parse Calendly Data').item.json.start_time }}</p><p><strong>Source:</strong> {{ $('Code - Parse Calendly Data').item.json.utm_source }}</p><h3>Pre-call Checklist:</h3><ul><li>Review Salesforce record</li><li>Check company LinkedIn page</li><li>Prepare relevant case studies</li><li>Review any prior email threads</li></ul>",
+        "options": {}
+      },
+      "id": "g1b2c3d4-7777-4000-8000-000000000005",
+      "name": "Gmail - Send Prep Brief",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [960, 400],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3",
+          "name": "Gmail OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Calendly": {
+      "main": [
+        [
+          {
+            "node": "Code - Parse Calendly Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Parse Calendly Data": {
+      "main": [
+        [
+          {
+            "node": "Salesforce - Upsert Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salesforce - Upsert Contact": {
+      "main": [
+        [
+          {
+            "node": "Slack - Notify Sales Team",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gmail - Send Prep Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  },
+  "tags": [
+    {
+      "name": "sales"
+    },
+    {
+      "name": "meetings"
+    }
+  ]
+}

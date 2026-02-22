@@ -1,0 +1,194 @@
+{
+  "name": "Notion Knowledge Base Q&A",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "notion-qa",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-8000-000000000001",
+      "name": "QA Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "notion-kb-qa"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-question",
+              "name": "question",
+              "value": "={{ $json.body.question }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-8000-000000000002",
+      "name": "Extract Question",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "resource": "search",
+        "query": "={{ $json.question }}",
+        "options": {
+          "filter": {
+            "property": "object",
+            "value": "page"
+          }
+        }
+      },
+      "id": "a7b8c9d0-7777-4000-8000-000000000003",
+      "name": "Notion Search",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [680, 300],
+      "credentials": {
+        "notionApi": {
+          "id": "7",
+          "name": "Notion API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-pages",
+              "name": "notionContext",
+              "value": "={{ $json.results ? $json.results.slice(0, 5).map(r => { const title = r.properties.Name ? r.properties.Name.title.map(t => t.plain_text).join('') : 'Untitled'; return 'Page: ' + title + '\\nURL: ' + r.url; }).join('\\n\\n') : 'No results found' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a7b8c9d0-7777-4000-8000-000000000004",
+      "name": "Format Notion Results",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a knowledge base assistant. Answer the user's question using ONLY the information from the Notion pages provided below. If the information is not sufficient, say so and suggest which topics the user might search for. Always reference the source page when possible."
+            },
+            {
+              "role": "user",
+              "content": "=Notion Knowledge Base Results:\n{{ $json.notionContext }}\n\n---\n\nQuestion: {{ $('Extract Question').item.json.question }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 800
+        }
+      },
+      "id": "a7b8c9d0-7777-4000-8000-000000000005",
+      "name": "OpenAI Answer from Notion",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [1120, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ answer: $json.message.content, question: $('Extract Question').item.json.question }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a7b8c9d0-7777-4000-8000-000000000006",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 300]
+    }
+  ],
+  "connections": {
+    "QA Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract Question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Question": {
+      "main": [
+        [
+          {
+            "node": "Notion Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion Search": {
+      "main": [
+        [
+          {
+            "node": "Format Notion Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Notion Results": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Answer from Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Answer from Notion": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  }
+}

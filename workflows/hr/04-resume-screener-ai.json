@@ -1,0 +1,281 @@
+{
+  "name": "AI Resume Screener",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "hasAttachment": true,
+          "subject": "Resume",
+          "readStatus": "unread"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000001",
+      "name": "Gmail Trigger - Resume Received",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [250, 300],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4",
+          "name": "Gmail OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "input": "={{ $json.textPlain || $json.snippet }}",
+        "options": {}
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000002",
+      "name": "Extract Resume Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "complete",
+        "model": "gpt-4",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an expert HR recruiter and resume screener. Analyze the provided resume and return a JSON response with the following fields:\n- candidateName (string): Full name of the candidate\n- email (string): Contact email\n- yearsExperience (number): Estimated years of professional experience\n- skills (array of strings): Key technical and soft skills\n- education (string): Highest education level and field\n- score (number 1-10): Overall fit score based on qualifications\n- summary (string): 2-3 sentence summary of the candidate\n- strengths (array of strings): Top 3 strengths\n- concerns (array of strings): Any red flags or concerns\n- recommendation (string): 'strong_yes', 'yes', 'maybe', or 'no'"
+            },
+            {
+              "role": "user",
+              "content": "Please analyze the following resume:\n\n{{ $json.text || $('Gmail Trigger - Resume Received').item.json.textPlain }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 1500,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000003",
+      "name": "OpenAI - Analyze Resume",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [750, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "7",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = JSON.parse($input.first().json.message.content);\nreturn [{ json: response }];"
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000004",
+      "name": "Code - Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": {
+          "value": "1DEF456_resume_screening_log_id"
+        },
+        "range": "Screenings!A:K",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.format('yyyy-MM-dd HH:mm') }}",
+            "Candidate Name": "={{ $json.candidateName }}",
+            "Email": "={{ $json.email }}",
+            "Years Experience": "={{ $json.yearsExperience }}",
+            "Skills": "={{ $json.skills.join(', ') }}",
+            "Education": "={{ $json.education }}",
+            "Score": "={{ $json.score }}",
+            "Summary": "={{ $json.summary }}",
+            "Strengths": "={{ $json.strengths.join(', ') }}",
+            "Concerns": "={{ $json.concerns.join(', ') }}",
+            "Recommendation": "={{ $json.recommendation }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000005",
+      "name": "Google Sheets - Log Score",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1250, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6",
+          "name": "Google Sheets OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 7,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000006",
+      "name": "IF Score Above 7",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#recruiting",
+        "text": ":star: *High-Score Candidate Alert!*\n\n*Name:* {{ $('Code - Parse Response').item.json.candidateName }}\n*Score:* {{ $('Code - Parse Response').item.json.score }}/10\n*Recommendation:* {{ $('Code - Parse Response').item.json.recommendation }}\n*Experience:* {{ $('Code - Parse Response').item.json.yearsExperience }} years\n*Skills:* {{ $('Code - Parse Response').item.json.skills.join(', ') }}\n\n*Summary:* {{ $('Code - Parse Response').item.json.summary }}\n\n*Strengths:*\n{{ $('Code - Parse Response').item.json.strengths.map(s => '- ' + s).join('\\n') }}",
+        "otherOptions": {}
+      },
+      "id": "d1b2c3d4-0004-4000-8000-000000000007",
+      "name": "Slack - Notify Recruiter",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1750, 200],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "2",
+          "name": "Slack OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "d1b2c3d4-0004-4000-8000-000000000008",
+      "name": "No Operation - Low Score",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1750, 400]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger - Resume Received": {
+      "main": [
+        [
+          {
+            "node": "Extract Resume Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Resume Text": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Analyze Resume",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Analyze Resume": {
+      "main": [
+        [
+          {
+            "node": "Code - Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Log Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Log Score": {
+      "main": [
+        [
+          {
+            "node": "IF Score Above 7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Score Above 7": {
+      "main": [
+        [
+          {
+            "node": "Slack - Notify Recruiter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation - Low Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "HR",
+      "id": "1"
+    },
+    {
+      "name": "AI",
+      "id": "5"
+    },
+    {
+      "name": "Recruiting",
+      "id": "6"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "1"
+}

@@ -1,0 +1,191 @@
+{
+  "name": "Abandoned Cart Recovery",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shopify-abandoned-cart",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b1b2c3d4-2222-4000-8000-000000000001",
+      "name": "Webhook - Shopify Cart",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "shopify-abandoned-cart"
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "hours"
+      },
+      "id": "b1b2c3d4-2222-4000-8000-000000000002",
+      "name": "Wait 1 Hour",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://{{ $('Webhook - Shopify Cart').item.json.headers['x-shopify-shop-domain'] }}/admin/api/2024-01/checkouts/{{ $('Webhook - Shopify Cart').item.json.body.id }}.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "shopifyApi",
+        "options": {}
+      },
+      "id": "b1b2c3d4-2222-4000-8000-000000000003",
+      "name": "HTTP - Check Cart Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300],
+      "credentials": {
+        "shopifyApi": {
+          "id": "4",
+          "name": "Shopify API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond1",
+              "leftValue": "={{ $json.checkout.completed_at }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1b2c3d4-2222-4000-8000-000000000004",
+      "name": "IF Still Abandoned",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "resource": "campaign",
+        "operation": "send",
+        "list": "abandoned_cart_list",
+        "emailAddress": "={{ $('Webhook - Shopify Cart').item.json.body.email }}",
+        "templateId": "abandoned_cart_recovery_v2",
+        "mergeFields": {
+          "customValues": [
+            {
+              "name": "FNAME",
+              "value": "={{ $('Webhook - Shopify Cart').item.json.body.customer.first_name }}"
+            },
+            {
+              "name": "CART_URL",
+              "value": "={{ $('Webhook - Shopify Cart').item.json.body.abandoned_checkout_url }}"
+            },
+            {
+              "name": "CART_TOTAL",
+              "value": "={{ $('Webhook - Shopify Cart').item.json.body.total_price }}"
+            }
+          ]
+        }
+      },
+      "id": "b1b2c3d4-2222-4000-8000-000000000005",
+      "name": "Mailchimp - Recovery Email",
+      "type": "n8n-nodes-base.mailchimp",
+      "typeVersion": 1,
+      "position": [1160, 200],
+      "credentials": {
+        "mailchimpApi": {
+          "id": "5",
+          "name": "Mailchimp API"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "b1b2c3d4-2222-4000-8000-000000000006",
+      "name": "No Operation (Completed)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1160, 400]
+    }
+  ],
+  "connections": {
+    "Webhook - Shopify Cart": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Hour": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Check Cart Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Check Cart Status": {
+      "main": [
+        [
+          {
+            "node": "IF Still Abandoned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Still Abandoned": {
+      "main": [
+        [
+          {
+            "node": "Mailchimp - Recovery Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation (Completed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  },
+  "tags": [
+    {
+      "name": "marketing"
+    },
+    {
+      "name": "ecommerce"
+    }
+  ]
+}

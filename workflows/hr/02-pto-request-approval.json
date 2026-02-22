@@ -1,0 +1,267 @@
+{
+  "name": "PTO Request Approval Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pto-request",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000001",
+      "name": "Webhook - PTO Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "pto-request-approval"
+    },
+    {
+      "parameters": {
+        "channel": "#pto-approvals",
+        "text": "*PTO Request*\n\n*Employee:* {{ $json.body.employeeName }}\n*Dates:* {{ $json.body.startDate }} to {{ $json.body.endDate }}\n*Type:* {{ $json.body.leaveType }}\n*Reason:* {{ $json.body.reason }}\n*Days Requested:* {{ $json.body.totalDays }}",
+        "attachments": [
+          {
+            "fallback": "PTO Approval Required",
+            "color": "#3AA3E3",
+            "actions": [
+              {
+                "name": "approve",
+                "text": "Approve",
+                "type": "button",
+                "value": "approved",
+                "style": "primary"
+              },
+              {
+                "name": "deny",
+                "text": "Deny",
+                "type": "button",
+                "value": "denied",
+                "style": "danger"
+              }
+            ]
+          }
+        ],
+        "otherOptions": {
+          "sendAsUser": "PTO Bot"
+        }
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Slack - Notify Manager",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [500, 300],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "2",
+          "name": "Slack OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {
+          "webhookSuffix": "pto-response"
+        }
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000003",
+      "name": "Wait for Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [750, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.body.action }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000004",
+      "name": "IF Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendarId": "primary",
+        "start": "={{ $('Webhook - PTO Request').item.json.body.startDate }}T00:00:00",
+        "end": "={{ $('Webhook - PTO Request').item.json.body.endDate }}T23:59:59",
+        "additionalFields": {
+          "summary": "PTO - {{ $('Webhook - PTO Request').item.json.body.employeeName }}",
+          "description": "Approved PTO for {{ $('Webhook - PTO Request').item.json.body.employeeName }}. Type: {{ $('Webhook - PTO Request').item.json.body.leaveType }}",
+          "showMeAs": "outOfOffice",
+          "transparency": "opaque"
+        }
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000005",
+      "name": "Google Calendar - Block Time",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [1250, 200],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "5",
+          "name": "Google Calendar OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook - PTO Request').item.json.body.employeeEmail }}",
+        "subject": "PTO Request Approved - {{ $('Webhook - PTO Request').item.json.body.startDate }} to {{ $('Webhook - PTO Request').item.json.body.endDate }}",
+        "emailType": "html",
+        "message": "<h2>Your PTO Request Has Been Approved!</h2><p>Hi {{ $('Webhook - PTO Request').item.json.body.employeeName }},</p><p>Your time off request has been <strong style=\"color: green;\">approved</strong>.</p><ul><li><strong>Dates:</strong> {{ $('Webhook - PTO Request').item.json.body.startDate }} to {{ $('Webhook - PTO Request').item.json.body.endDate }}</li><li><strong>Total Days:</strong> {{ $('Webhook - PTO Request').item.json.body.totalDays }}</li><li><strong>Type:</strong> {{ $('Webhook - PTO Request').item.json.body.leaveType }}</li></ul><p>Your calendar has been updated. Enjoy your time off!</p>",
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000006",
+      "name": "Gmail - Confirm Approved",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1500, 200],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4",
+          "name": "Gmail OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook - PTO Request').item.json.body.employeeEmail }}",
+        "subject": "PTO Request Denied - {{ $('Webhook - PTO Request').item.json.body.startDate }} to {{ $('Webhook - PTO Request').item.json.body.endDate }}",
+        "emailType": "html",
+        "message": "<h2>PTO Request Update</h2><p>Hi {{ $('Webhook - PTO Request').item.json.body.employeeName }},</p><p>Unfortunately, your time off request has been <strong style=\"color: red;\">denied</strong>.</p><ul><li><strong>Dates:</strong> {{ $('Webhook - PTO Request').item.json.body.startDate }} to {{ $('Webhook - PTO Request').item.json.body.endDate }}</li></ul><p>Please reach out to your manager for more details or to discuss alternative dates.</p>",
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000007",
+      "name": "Gmail - Confirm Denied",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1250, 400],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "4",
+          "name": "Gmail OAuth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'PTO request submitted successfully' }) }}"
+      },
+      "id": "b1b2c3d4-0002-4000-8000-000000000008",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [750, 500]
+    }
+  ],
+  "connections": {
+    "Webhook - PTO Request": {
+      "main": [
+        [
+          {
+            "node": "Slack - Notify Manager",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack - Notify Manager": {
+      "main": [
+        [
+          {
+            "node": "Wait for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Approval": {
+      "main": [
+        [
+          {
+            "node": "IF Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Approved": {
+      "main": [
+        [
+          {
+            "node": "Google Calendar - Block Time",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail - Confirm Denied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar - Block Time": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Confirm Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "HR",
+      "id": "1"
+    },
+    {
+      "name": "PTO",
+      "id": "3"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "1"
+}

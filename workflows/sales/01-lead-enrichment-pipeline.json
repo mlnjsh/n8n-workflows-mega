@@ -1,0 +1,200 @@
+{
+  "name": "Lead Enrichment Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead-enrich",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f1b2c3d4-6666-4000-8000-000000000001",
+      "name": "Webhook - New Lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "new-lead-enrich"
+    },
+    {
+      "parameters": {
+        "url": "=https://person.clearbit.com/v2/people/find?email={{ $json.body.email }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "f1b2c3d4-6666-4000-8000-000000000002",
+      "name": "HTTP - Clearbit Enrichment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "12",
+          "name": "Clearbit API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "update",
+        "leadId": "={{ $('Webhook - New Lead').item.json.body.salesforce_id }}",
+        "updateFields": {
+          "company": "={{ $json.company.name }}",
+          "title": "={{ $json.title }}",
+          "industry": "={{ $json.company.category.industry }}",
+          "numberOfEmployees": "={{ $json.company.metrics.employees }}",
+          "website": "={{ $json.company.domain }}",
+          "annualRevenue": "={{ $json.company.metrics.estimatedAnnualRevenue }}",
+          "description": "=Enriched via Clearbit on {{ $now.toISO() }}. LinkedIn: {{ $json.linkedin.handle }}. Location: {{ $json.geo.city }}, {{ $json.geo.country }}"
+        }
+      },
+      "id": "f1b2c3d4-6666-4000-8000-000000000003",
+      "name": "Salesforce - Update Lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [740, 300],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "13",
+          "name": "Salesforce OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "icp-employees",
+              "leftValue": "={{ $('HTTP - Clearbit Enrichment').item.json.company.metrics.employees }}",
+              "rightValue": 50,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "icp-industry",
+              "leftValue": "={{ $('HTTP - Clearbit Enrichment').item.json.company.category.industry }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f1b2c3d4-6666-4000-8000-000000000004",
+      "name": "IF ICP Match",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [980, 300]
+    },
+    {
+      "parameters": {
+        "channel": "#sales-hot-leads",
+        "text": "=:fire: *Hot Lead - ICP Match!*\n\n*Name:* {{ $('HTTP - Clearbit Enrichment').item.json.name.fullName }}\n*Title:* {{ $('HTTP - Clearbit Enrichment').item.json.title }}\n*Company:* {{ $('HTTP - Clearbit Enrichment').item.json.company.name }}\n*Industry:* {{ $('HTTP - Clearbit Enrichment').item.json.company.category.industry }}\n*Employees:* {{ $('HTTP - Clearbit Enrichment').item.json.company.metrics.employees }}\n*Revenue:* {{ $('HTTP - Clearbit Enrichment').item.json.company.metrics.estimatedAnnualRevenue }}\n*LinkedIn:* https://linkedin.com/in/{{ $('HTTP - Clearbit Enrichment').item.json.linkedin.handle }}\n\n<https://login.salesforce.com/{{ $('Webhook - New Lead').item.json.body.salesforce_id }}|View in Salesforce>",
+        "otherOptions": {}
+      },
+      "id": "f1b2c3d4-6666-4000-8000-000000000005",
+      "name": "Slack - Hot Lead Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1220, 200],
+      "credentials": {
+        "slackApi": {
+          "id": "2",
+          "name": "Slack API"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "f1b2c3d4-6666-4000-8000-000000000006",
+      "name": "No ICP Match",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1220, 400]
+    }
+  ],
+  "connections": {
+    "Webhook - New Lead": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Clearbit Enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Clearbit Enrichment": {
+      "main": [
+        [
+          {
+            "node": "Salesforce - Update Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salesforce - Update Lead": {
+      "main": [
+        [
+          {
+            "node": "IF ICP Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF ICP Match": {
+      "main": [
+        [
+          {
+            "node": "Slack - Hot Lead Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No ICP Match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  },
+  "tags": [
+    {
+      "name": "sales"
+    },
+    {
+      "name": "enrichment"
+    }
+  ]
+}

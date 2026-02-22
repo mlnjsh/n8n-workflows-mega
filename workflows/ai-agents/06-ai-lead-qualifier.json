@@ -1,0 +1,285 @@
+{
+  "name": "AI Lead Qualifier",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://company.clearbit.com/v2/companies/find",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "domain",
+              "value": "={{ $json.body.company_domain }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000002",
+      "name": "Clearbit Enrich",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "2",
+          "name": "Clearbit API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "operation": "message",
+        "model": "gpt-4o",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a lead qualification AI agent. Analyze the lead data and company enrichment data to score and qualify this lead. Respond with a JSON object:\n{\n  \"score\": <1-100>,\n  \"qualification\": \"hot\" | \"warm\" | \"cold\" | \"disqualified\",\n  \"reasoning\": \"brief explanation\",\n  \"recommended_action\": \"specific next step\",\n  \"icp_match\": <true|false>,\n  \"estimated_deal_size\": \"$X,XXX\",\n  \"urgency\": \"high\" | \"medium\" | \"low\"\n}\n\nOur ICP (Ideal Customer Profile):\n- B2B SaaS companies\n- 50-500 employees\n- Series A or later funding\n- US or EU based\n- Annual revenue $5M-$100M\n\nScore 70+ = hot, 40-69 = warm, 20-39 = cold, <20 = disqualified"
+            },
+            {
+              "role": "user",
+              "content": "=Lead Info:\nName: {{ $('Webhook').item.json.body.name }}\nEmail: {{ $('Webhook').item.json.body.email }}\nCompany: {{ $('Webhook').item.json.body.company }}\nTitle: {{ $('Webhook').item.json.body.title }}\nMessage: {{ $('Webhook').item.json.body.message }}\n\nCompany Enrichment Data:\n{{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 512
+        }
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000003",
+      "name": "OpenAI Qualify",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.6,
+      "position": [750, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "1",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "is-qualified",
+              "leftValue": "={{ JSON.parse($json.text).score }}",
+              "rightValue": 40,
+              "operator": {
+                "type": "number",
+                "operation": "gte",
+                "name": "filter.operator.gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000004",
+      "name": "Qualified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "create",
+        "additionalFields": {
+          "firstName": "={{ $('Webhook').item.json.body.name.split(' ')[0] }}",
+          "lastName": "={{ $('Webhook').item.json.body.name.split(' ').slice(1).join(' ') }}",
+          "email": "={{ $('Webhook').item.json.body.email }}",
+          "company": "={{ $('Webhook').item.json.body.company }}",
+          "title": "={{ $('Webhook').item.json.body.title }}",
+          "leadSource": "Inbound - Website",
+          "description": "=AI Qualification Score: {{ JSON.parse($('OpenAI Qualify').item.json.text).score }}\nQualification: {{ JSON.parse($('OpenAI Qualify').item.json.text).qualification }}\nReasoning: {{ JSON.parse($('OpenAI Qualify').item.json.text).reasoning }}",
+          "rating": "={{ JSON.parse($('OpenAI Qualify').item.json.text).qualification === 'hot' ? 'Hot' : 'Warm' }}"
+        }
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000005",
+      "name": "Salesforce Create Lead",
+      "type": "n8n-nodes-base.salesforce",
+      "typeVersion": 1,
+      "position": [1250, 200],
+      "credentials": {
+        "salesforceOAuth2Api": {
+          "id": "1",
+          "name": "Salesforce account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#sales-leads",
+        "text": "=:tada: *New Qualified Lead!*\n\n*Name:* {{ $('Webhook').item.json.body.name }}\n*Company:* {{ $('Webhook').item.json.body.company }}\n*Title:* {{ $('Webhook').item.json.body.title }}\n*Score:* {{ JSON.parse($('OpenAI Qualify').item.json.text).score }}/100 ({{ JSON.parse($('OpenAI Qualify').item.json.text).qualification }})\n*Est. Deal Size:* {{ JSON.parse($('OpenAI Qualify').item.json.text).estimated_deal_size }}\n*Urgency:* {{ JSON.parse($('OpenAI Qualify').item.json.text).urgency }}\n*Action:* {{ JSON.parse($('OpenAI Qualify').item.json.text).recommended_action }}",
+        "otherOptions": {}
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000006",
+      "name": "Slack Notify Sales",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1500, 200],
+      "credentials": {
+        "slackApi": {
+          "id": "1",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook').item.json.body.email }}",
+        "subject": "Thanks for your interest in our product!",
+        "emailType": "text",
+        "message": "=Hi {{ $('Webhook').item.json.body.name.split(' ')[0] }},\n\nThank you for reaching out! We appreciate your interest in our platform.\n\nWe've received your inquiry and would love to learn more about your needs. In the meantime, here are some resources that might help:\n\n- Product overview: https://example.com/overview\n- Case studies: https://example.com/cases\n- Documentation: https://docs.example.com\n\nWe'll follow up with more details soon.\n\nBest regards,\nThe Sales Team",
+        "options": {}
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000007",
+      "name": "Gmail Nurture Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1250, 450],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "1",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ qualification: JSON.parse($('OpenAI Qualify').item.json.text), lead: $('Webhook').item.json.body }) }}"
+      },
+      "id": "f6a7b8c9-6666-4000-8000-000000000008",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1750, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Clearbit Enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clearbit Enrich": {
+      "main": [
+        [
+          {
+            "node": "OpenAI Qualify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Qualify": {
+      "main": [
+        [
+          {
+            "node": "Qualified?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualified?": {
+      "main": [
+        [
+          {
+            "node": "Salesforce Create Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gmail Nurture Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salesforce Create Lead": {
+      "main": [
+        [
+          {
+            "node": "Slack Notify Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Notify Sales": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Nurture Email": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "instanceId": "n8n-workflows-mega"
+  }
+}
