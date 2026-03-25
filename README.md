@@ -872,3 +872,34 @@ MIT License — See [LICENSE](LICENSE) for details.
 **5,000+ workflows and growing. Star this repo to stay updated!**
 
 </div>
+
+
+---
+
+## Contributors & Domain Experts
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/mlnjsh">
+        <img src="https://github.com/mlnjsh.png" width="80px;" alt="Milan Amrut Joshi"/><br />
+        <sub><b>Milan Amrut Joshi</b></sub>
+      </a><br />
+      <sub>Project Author</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/n8n-io">
+        <img src="https://github.com/n8n-io.png" width="80px;" alt="n8n"/><br />
+        <sub><b>n8n</b></sub>
+      </a><br />
+      <sub>Open-source workflow automation</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/automatisch">
+        <img src="https://github.com/automatisch.png" width="80px;" alt="Automatisch"/><br />
+        <sub><b>Automatisch</b></sub>
+      </a><br />
+      <sub>Open-source Zapier alternative</sub>
+    </td>
+  </tr>
+</table>
